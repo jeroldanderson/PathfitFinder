@@ -10,9 +10,11 @@ class ChatScreen extends StatefulWidget {
     super.key,
     required this.listing,
     required this.controller,
+    this.conversationId,
   });
   final Listing listing;
   final ChatController controller;
+  final String? conversationId;
   @override
   State<ChatScreen> createState() => _ChatScreenState();
 }
@@ -24,7 +26,10 @@ class _ChatScreenState extends State<ChatScreen> {
   @override
   void initState() {
     super.initState();
-    widget.controller.openThread(widget.listing.id);
+    widget.controller.openThread(
+      widget.listing.id,
+      conversationId: widget.conversationId,
+    );
   }
 
   @override
@@ -41,7 +46,11 @@ class _ChatScreenState extends State<ChatScreen> {
     if (content.isEmpty) return;
     _text.clear();
     try {
-      await widget.controller.send(widget.listing.id, content);
+      await widget.controller.send(
+        widget.listing.id,
+        content,
+        conversationId: widget.conversationId,
+      );
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (_scroll.hasClients) {
           _scroll.animateTo(
@@ -62,8 +71,9 @@ class _ChatScreenState extends State<ChatScreen> {
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: widget.controller,
     builder: (context, _) {
-      final messages = widget.controller.messages(widget.listing.id);
-      final peerName = widget.controller.otherPartyName(widget.listing.id);
+      final threadId = widget.conversationId ?? widget.listing.id;
+      final messages = widget.controller.messages(threadId);
+      final peerName = widget.controller.otherPartyName(threadId);
       return Scaffold(
         appBar: AppBar(
           centerTitle: false,
@@ -170,8 +180,8 @@ class _ChatScreenState extends State<ChatScreen> {
                               widget.listing.deleted
                                   ? 'Deleted'
                                   : widget.listing.sold
-                                      ? 'Sold'
-                                      : 'Available',
+                                  ? 'Sold'
+                                  : 'Available',
                               style: TextStyle(
                                 fontSize: 10,
                                 color: widget.listing.deleted
@@ -318,6 +328,7 @@ class _ChatScreenState extends State<ChatScreen> {
                             : () async {
                                 final error = await widget.controller.attach(
                                   widget.listing.id,
+                                  conversationId: widget.conversationId,
                                 );
                                 if (context.mounted && error != null) {
                                   showNotice(context, error);

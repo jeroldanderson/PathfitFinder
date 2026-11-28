@@ -21,11 +21,10 @@ class ChatController extends ChangeNotifier {
   List<ConversationSummary> get conversations =>
       List.unmodifiable(_repository.conversations);
 
-  List<ChatMessage> messages(String listingId) =>
-      _repository.messages(listingId);
+  List<ChatMessage> messages(String threadId) => _repository.messages(threadId);
 
-  String otherPartyName(String listingId) =>
-      _repository.otherPartyName(listingId);
+  String otherPartyName(String threadId) =>
+      _repository.otherPartyName(threadId);
 
   Future<void> loadInbox() async {
     loading = true;
@@ -38,15 +37,15 @@ class ChatController extends ChangeNotifier {
     }
   }
 
-  Future<void> openThread(String listingId) async {
-    await _repository.loadThread(listingId);
+  Future<void> openThread(String listingId, {String? conversationId}) async {
+    await _repository.loadThread(listingId, conversationId: conversationId);
     if (!_disposed) notifyListeners();
 
     _pollTimer?.cancel();
     _pollTimer = Timer.periodic(const Duration(seconds: 4), (_) async {
       if (_disposed) return;
       try {
-        await _repository.loadThread(listingId);
+        await _repository.loadThread(listingId, conversationId: conversationId);
         if (!_disposed) notifyListeners();
       } catch (_) {}
     });
@@ -57,16 +56,21 @@ class ChatController extends ChangeNotifier {
     _pollTimer = null;
   }
 
-  Future<void> send(String listingId, String text) async {
+  Future<void> send(
+    String listingId,
+    String text, {
+    String? conversationId,
+  }) async {
     if (text.trim().isEmpty) return;
     await _repository.sendMessage(
       listingId: listingId,
       content: text.trim(),
+      conversationId: conversationId,
     );
     if (!_disposed) notifyListeners();
   }
 
-  Future<String?> attach(String listingId) async {
+  Future<String?> attach(String listingId, {String? conversationId}) async {
     if (picking) return null;
     picking = true;
     notifyListeners();
@@ -77,6 +81,7 @@ class ChatController extends ChangeNotifier {
         await _repository.sendMessage(
           listingId: listingId,
           content: '[IMAGE]$url',
+          conversationId: conversationId,
         );
       }
       return null;

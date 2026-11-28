@@ -6,8 +6,10 @@ import 'package:pathfitfinder/controllers/chat_controller.dart';
 import 'package:pathfitfinder/controllers/listing_editor_controller.dart';
 import 'package:pathfitfinder/controllers/marketplace_controller.dart';
 import 'package:pathfitfinder/models/auth_models.dart';
+import 'package:pathfitfinder/models/chat_message.dart';
 import 'package:pathfitfinder/models/listing.dart';
 import 'package:pathfitfinder/services/auth_service.dart';
+import 'package:pathfitfinder/services/chat_repository.dart';
 
 class PendingAuthService implements AuthService {
   final completer = Completer<void>();
@@ -21,6 +23,37 @@ class PendingAuthService implements AuthService {
   @override
   Future<void> login({required String email, required String password}) =>
       completer.future;
+}
+
+class RecordingChatRepository extends Fake implements ChatRepository {
+  final loadedConversationIds = <String?>[];
+  final sentConversationIds = <String?>[];
+
+  @override
+  List<ConversationSummary> get conversations => const [];
+
+  @override
+  List<ChatMessage> messages(String threadId) => [ChatMessage(threadId)];
+
+  @override
+  String otherPartyName(String threadId) => threadId;
+
+  @override
+  Future<List<ConversationSummary>> fetchConversations() async => const [];
+
+  @override
+  Future<void> loadThread(String listingId, {String? conversationId}) async {
+    loadedConversationIds.add(conversationId);
+  }
+
+  @override
+  Future<void> sendMessage({
+    required String listingId,
+    required String content,
+    String? conversationId,
+  }) async {
+    sentConversationIds.add(conversationId);
+  }
 }
 
 void main() {
@@ -138,6 +171,18 @@ void main() {
     chat.send('volleyball', '  ');
     expect(chat.messages('volleyball').single.text, 'Hello!');
     expect(chat.messages('basketball').length, 4);
+    chat.dispose();
+  });
+  test('inbox thread identity is retained while loading and sending', () async {
+    final repository = RecordingChatRepository();
+    final chat = ChatController(repository: repository);
+    await chat.openThread('listing-1', conversationId: 'conversation-1');
+    await chat.send('listing-1', 'Hello', conversationId: 'conversation-1');
+    expect(repository.loadedConversationIds, ['conversation-1']);
+    expect(repository.sentConversationIds, ['conversation-1']);
+    expect(chat.messages('conversation-1').single.text, 'conversation-1');
+    expect(chat.messages('conversation-2').single.text, 'conversation-2');
+    chat.closeThread();
     chat.dispose();
   });
   test('editing price preserves a specific listing title and sold status', () {

@@ -89,7 +89,13 @@ class _MarketplaceScreenState extends State<MarketplaceScreen> {
               padding: const EdgeInsets.symmetric(vertical: 8),
               child: Row(
                 children: List.generate(5, (i) {
-                  const labels = ['Browse', 'Saved', 'Sell', 'Inbox', 'Profile'];
+                  const labels = [
+                    'Browse',
+                    'Saved',
+                    'Sell',
+                    'Inbox',
+                    'Profile',
+                  ];
                   const icons = [
                     '77e7b.svg',
                     'a9e90.svg',
@@ -224,7 +230,10 @@ class _MarketplaceScreenState extends State<MarketplaceScreen> {
                           },
                         ),
                       ),
-                      icon: const Icon(Icons.notifications_outlined, color: ink),
+                      icon: const Icon(
+                        Icons.notifications_outlined,
+                        color: ink,
+                      ),
                     ),
                     if (_notifications.unreadCount > 0)
                       Positioned(
@@ -560,6 +569,7 @@ class _MarketplaceScreenState extends State<MarketplaceScreen> {
                         builder: (_) => ChatScreen(
                           listing: conv.listing,
                           controller: _chat,
+                          conversationId: conv.id,
                         ),
                       ),
                     );

@@ -14,19 +14,19 @@ class ChatRepository {
     ExampleConnector? connector,
     fb_auth.FirebaseAuth? auth,
     NotificationService? notifications,
-  })  : _connector = connector ?? ExampleConnector.instance,
-        _auth = auth ?? fb_auth.FirebaseAuth.instance,
-        _notifications = notifications ?? NotificationService();
+  }) : _connector = connector ?? ExampleConnector.instance,
+       _auth = auth ?? fb_auth.FirebaseAuth.instance,
+       _notifications = notifications ?? NotificationService();
 
   final ExampleConnector _connector;
   final fb_auth.FirebaseAuth _auth;
   final NotificationService _notifications;
 
-  final Map<String, List<ChatMessage>> _messagesByListing = {};
+  final Map<String, List<ChatMessage>> _messagesByThread = {};
   final Map<String, String> _conversationIdByListing = {};
-  final Map<String, String> _otherPartyNameByListing = {};
-  final Map<String, String> _otherPartyIdByListing = {};
-  final Map<String, String> _listingTitleByListing = {};
+  final Map<String, String> _otherPartyNameByThread = {};
+  final Map<String, String> _otherPartyIdByThread = {};
+  final Map<String, String> _listingTitleByThread = {};
   final List<ConversationSummary> conversations = [];
 
   String? _cachedUserId;
@@ -43,22 +43,21 @@ class ChatRepository {
     return _cachedUserId;
   }
 
-  List<ChatMessage> messages(String listingId) =>
-      List.unmodifiable(_messagesByListing[listingId] ?? const []);
+  List<ChatMessage> messages(String threadId) =>
+      List.unmodifiable(_messagesByThread[threadId] ?? const []);
 
-  String otherPartyName(String listingId) =>
-      _otherPartyNameByListing[listingId] ?? 'Thomasian Seller';
+  String otherPartyName(String threadId) =>
+      _otherPartyNameByThread[threadId] ?? 'Thomasian Seller';
 
   /// Loads all conversations for the signed-in user sorted by lastMessageAt.
   Future<List<ConversationSummary>> fetchConversations() async {
     final userId = await _getCurrentUserId();
     if (userId == null) return const [];
 
-    final res = await _connector
-        .getUserConversations(userId: userId)
-        .execute();
+    final res = await _connector.getUserConversations(userId: userId).execute();
 
     conversations.clear();
+    _conversationIdByListing.clear();
     for (final row in res.data.conversations) {
       final isBuyer = row.buyer.id == userId;
       final otherId = isBuyer ? row.seller.id : row.buyer.id;
@@ -81,22 +80,25 @@ class ChatRepository {
         condition: _formatCondition(row.listing.condition.stringValue),
         images: [coverUrl],
         sellerName: row.seller.fullName,
-        sellerVerified:
-            row.seller.verificationStatus.stringValue == 'VERIFIED',
+        sellerVerified: row.seller.verificationStatus.stringValue == 'VERIFIED',
         owned: !isBuyer,
         sold: row.listing.status.stringValue == 'SOLD',
         deleted: row.listing.deletedAt != null,
       );
 
       final lastMsg = row.messages.isNotEmpty ? row.messages.first : null;
-      final hasUnread = lastMsg != null &&
-          !lastMsg.isRead &&
-          lastMsg.sender.id != userId;
+      final hasUnread =
+          lastMsg != null && !lastMsg.isRead && lastMsg.sender.id != userId;
 
-      _conversationIdByListing[listing.id] = row.id;
-      _otherPartyIdByListing[listing.id] = otherId;
-      _otherPartyNameByListing[listing.id] = otherName;
-      _listingTitleByListing[listing.id] = listing.title;
+      _otherPartyIdByThread[row.id] = otherId;
+      _otherPartyNameByThread[row.id] = otherName;
+      _listingTitleByThread[row.id] = listing.title;
+      if (isBuyer) {
+        _conversationIdByListing.putIfAbsent(listing.id, () => row.id);
+        _otherPartyIdByThread.putIfAbsent(listing.id, () => otherId);
+        _otherPartyNameByThread.putIfAbsent(listing.id, () => otherName);
+        _listingTitleByThread.putIfAbsent(listing.id, () => listing.title);
+      }
 
       conversations.add(
         ConversationSummary(
@@ -114,19 +116,19 @@ class ChatRepository {
   }
 
   /// Fetches messages for [listingId] and marks unread incoming messages as read.
-  Future<void> loadThread(String listingId) async {
+  Future<void> loadThread(String listingId, {String? conversationId}) async {
     final userId = await _getCurrentUserId();
     if (userId == null) return;
 
-    var conversationId = _conversationIdByListing[listingId];
-    if (conversationId == null) {
+    var resolvedConversationId = conversationId;
+    if (resolvedConversationId == null) {
       await fetchConversations();
-      conversationId = _conversationIdByListing[listingId];
+      resolvedConversationId = _conversationIdByListing[listingId];
     }
-    if (conversationId == null) return;
+    if (resolvedConversationId == null) return;
 
     final res = await _connector
-        .getConversationMessages(conversationId: conversationId)
+        .getConversationMessages(conversationId: resolvedConversationId)
         .execute();
 
     final loaded = <ChatMessage>[];
@@ -148,26 +150,27 @@ class ChatRepository {
         await _connector.markMessageRead(id: m.id).execute();
       }
     }
-    _messagesByListing[listingId] = loaded;
+    _messagesByThread[conversationId ?? listingId] = loaded;
   }
 
   /// Sends a text message (or uploaded image URL), creating the Conversation if needed.
   Future<void> sendMessage({
     required String listingId,
     required String content,
+    String? conversationId,
   }) async {
     final userId = await _getCurrentUserId();
     if (userId == null) {
       throw StateError('Sign in to send messages.');
     }
 
-    var conversationId = _conversationIdByListing[listingId];
-    if (conversationId == null) {
+    var resolvedConversationId = conversationId;
+    if (resolvedConversationId == null) {
       await fetchConversations();
-      conversationId = _conversationIdByListing[listingId];
+      resolvedConversationId = _conversationIdByListing[listingId];
     }
 
-    if (conversationId == null) {
+    if (resolvedConversationId == null) {
       final listingsRes = await _connector.getAllListings().execute();
       final match = listingsRes.data.listings.where((l) => l.id == listingId);
       if (match.isEmpty) {
@@ -184,32 +187,42 @@ class ChatRepository {
             sellerId: sellerId,
           )
           .execute();
-      conversationId = created.data.conversation_insert.id;
-      _conversationIdByListing[listingId] = conversationId;
-      _otherPartyIdByListing[listingId] = sellerId;
-      _otherPartyNameByListing[listingId] = match.first.seller.fullName;
-      _listingTitleByListing[listingId] = match.first.title;
+      resolvedConversationId = created.data.conversation_insert.id;
+      _conversationIdByListing[listingId] = resolvedConversationId;
+      _otherPartyIdByThread[resolvedConversationId] = sellerId;
+      _otherPartyNameByThread[resolvedConversationId] =
+          match.first.seller.fullName;
+      _listingTitleByThread[resolvedConversationId] = match.first.title;
+      _otherPartyIdByThread[listingId] = sellerId;
+      _otherPartyNameByThread[listingId] = match.first.seller.fullName;
+      _listingTitleByThread[listingId] = match.first.title;
     }
 
     await _connector
         .sendMessage(
-          conversationId: conversationId,
+          conversationId: resolvedConversationId,
           senderId: userId,
           content: content,
         )
         .execute();
 
     await _connector
-        .updateConversationTimestamp(id: conversationId)
+        .updateConversationTimestamp(id: resolvedConversationId)
         .execute();
 
     // Trigger in-app NEW_MESSAGE notification for the recipient
-    final recipientId = _otherPartyIdByListing[listingId];
+    final threadId = conversationId ?? listingId;
+    final recipientId =
+        _otherPartyIdByThread[threadId] ?? _otherPartyIdByThread[listingId];
     if (recipientId != null && recipientId != userId) {
-      final senderName = _auth.currentUser?.displayName?.trim().isNotEmpty == true
+      final senderName =
+          _auth.currentUser?.displayName?.trim().isNotEmpty == true
           ? _auth.currentUser!.displayName!.trim()
           : 'A fellow Thomasian';
-      final titleText = _listingTitleByListing[listingId] ?? 'PATHFIT uniform';
+      final titleText =
+          _listingTitleByThread[threadId] ??
+          _listingTitleByThread[listingId] ??
+          'PATHFIT uniform';
       final preview = content.startsWith('[IMAGE]') ? 'Sent a photo' : content;
       try {
         await _notifications.createNotification(
@@ -224,7 +237,7 @@ class ChatRepository {
       }
     }
 
-    await loadThread(listingId);
+    await loadThread(listingId, conversationId: conversationId);
   }
 
   Future<String> uploadChatImage(String localPath) async {
