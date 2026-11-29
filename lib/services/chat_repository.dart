@@ -49,8 +49,8 @@ class ChatRepository {
   List<ChatMessage> messages(String threadId) =>
       List.unmodifiable(_messagesByThread[threadId] ?? const []);
 
-  String otherPartyName(String threadId) =>
-      _otherPartyNameByThread[threadId] ?? 'Thomasian Seller';
+  String otherPartyName(String threadId, {String? fallbackName}) =>
+      _otherPartyNameByThread[threadId] ?? fallbackName ?? 'Thomasian Seller';
 
   String? otherPartyAvatar(String threadId) =>
       _otherPartyAvatarByThread[threadId];
@@ -83,7 +83,8 @@ class ChatRepository {
           : true;
 
       final cachedListing = lookupListing?.call(row.listing.id);
-      final sellerAvatar = row.seller.avatarUrl ?? cachedListing?.sellerAvatarUrl;
+      final sellerAvatar =
+          row.seller.avatarUrl ?? cachedListing?.sellerAvatarUrl;
       final peerAvatar = isBuyer ? sellerAvatar : row.buyer.avatarUrl;
 
       final listing = Listing(

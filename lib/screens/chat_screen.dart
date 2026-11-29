@@ -90,7 +90,10 @@ class _ChatScreenState extends State<ChatScreen> {
           ) ??
           widget.listing;
       final messages = widget.controller.messages(threadId);
-      final peerName = widget.controller.otherPartyName(threadId);
+      final peerName = widget.controller.otherPartyName(
+        threadId,
+        fallbackName: listing.sellerName,
+      );
       final peerAvatarUrl =
           widget.controller.otherPartyAvatar(threadId) ??
           (!listing.owned ? listing.sellerAvatarUrl : null);

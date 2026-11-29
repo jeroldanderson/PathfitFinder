@@ -24,11 +24,11 @@ class ChatController extends ChangeNotifier {
 
   List<ChatMessage> messages(String threadId) => _repository.messages(threadId);
 
-  String otherPartyName(String threadId) =>
-      _repository.otherPartyName(threadId);
+  String otherPartyName(String threadId, {String? fallbackName}) =>
+      _repository.otherPartyName(threadId, fallbackName: fallbackName);
 
   String? otherPartyAvatar(String threadId) =>
-  _repository.otherPartyAvatar(threadId);
+      _repository.otherPartyAvatar(threadId);
 
   Listing? listingForThread(String listingId, {String? conversationId}) =>
       _repository.listingForThread(listingId, conversationId: conversationId);

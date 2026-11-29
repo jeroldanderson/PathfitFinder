@@ -36,7 +36,8 @@ class RecordingChatRepository extends Fake implements ChatRepository {
   List<ChatMessage> messages(String threadId) => [ChatMessage(threadId)];
 
   @override
-  String otherPartyName(String threadId) => threadId;
+  String otherPartyName(String threadId, {String? fallbackName}) =>
+      fallbackName ?? threadId;
 
   @override
   Future<List<ConversationSummary>> fetchConversations() async => const [];
@@ -183,6 +184,14 @@ void main() {
     expect(chat.messages('conversation-1').single.text, 'conversation-1');
     expect(chat.messages('conversation-2').single.text, 'conversation-2');
     chat.closeThread();
+    chat.dispose();
+  });
+  test('chat header can fall back to the listing seller name', () {
+    final chat = ChatController(repository: RecordingChatRepository());
+    expect(
+      chat.otherPartyName('listing-1', fallbackName: 'Seller Profile'),
+      'Seller Profile',
+    );
     chat.dispose();
   });
   test('editing price preserves a specific listing title and sold status', () {
