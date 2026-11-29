@@ -28,7 +28,7 @@ class NotificationController extends ChangeNotifier {
     await load();
 
     _pollTimer?.cancel();
-    _pollTimer = Timer.periodic(const Duration(seconds: 15), (_) {
+    _pollTimer = Timer.periodic(const Duration(hours: 1), (_) {
       if (!_disposed) load();
     });
   }

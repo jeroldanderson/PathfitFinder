@@ -36,7 +36,7 @@ class _MarketplaceScreenState extends State<MarketplaceScreen> {
     _market.load();
     _chat.loadInbox();
     _notifications.start();
-    _inboxPollTimer = Timer.periodic(const Duration(seconds: 15), (_) {
+    _inboxPollTimer = Timer.periodic(const Duration(hours: 1), (_) {
       if (mounted) _chat.loadInbox();
     });
   }
