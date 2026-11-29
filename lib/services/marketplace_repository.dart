@@ -379,9 +379,9 @@ class MarketplaceRepository {
     final file = File(localPath);
     final compressedBytes = await FlutterImageCompress.compressWithFile(
       file.absolute.path,
-      quality: 65,
-      minWidth: 800,
-      minHeight: 800,
+      quality: 48,
+      minWidth: 540,
+      minHeight: 540,
     );
     final bytes = compressedBytes ?? await file.readAsBytes();
     return 'data:image/jpeg;base64,${base64Encode(bytes)}';

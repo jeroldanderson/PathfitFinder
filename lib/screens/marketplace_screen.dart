@@ -6,6 +6,7 @@ import '../controllers/chat_controller.dart';
 import '../controllers/marketplace_controller.dart';
 import '../controllers/notification_controller.dart';
 import '../models/listing.dart';
+import '../services/chat_repository.dart';
 import '../theme.dart';
 import '../widgets/listing_card.dart';
 import '../widgets/shared.dart';
@@ -24,7 +25,9 @@ class MarketplaceScreen extends StatefulWidget {
 
 class _MarketplaceScreenState extends State<MarketplaceScreen> {
   final _market = MarketplaceController();
-  final _chat = ChatController();
+  late final _chat = ChatController(
+    repository: ChatRepository(lookupListing: _market.find),
+  );
   final _notifications = NotificationController();
   final _search = TextEditingController();
   Timer? _inboxPollTimer;

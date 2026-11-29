@@ -87,7 +87,6 @@ class GetUserConversationsConversationsListing {
   final EnumValue<ItemConditionType> condition;
   final EnumValue<ListingStatus> status;
   final Timestamp? deletedAt;
-  final List<GetUserConversationsConversationsListingCoverImages> coverImages;
   GetUserConversationsConversationsListing.fromJson(dynamic json):
   
   id = nativeFromJson<String>(json['id']),
@@ -96,10 +95,7 @@ class GetUserConversationsConversationsListing {
   size = uniformSizeTypeDeserializer(json['size']),
   condition = itemConditionTypeDeserializer(json['condition']),
   status = listingStatusDeserializer(json['status']),
-  deletedAt = json['deletedAt'] == null ? null : Timestamp.fromJson(json['deletedAt']),
-  coverImages = (json['coverImages'] as List<dynamic>)
-        .map((e) => GetUserConversationsConversationsListingCoverImages.fromJson(e))
-        .toList();
+  deletedAt = json['deletedAt'] == null ? null : Timestamp.fromJson(json['deletedAt']);
   @override
   bool operator ==(Object other) {
     if(identical(this, other)) {
@@ -116,12 +112,11 @@ class GetUserConversationsConversationsListing {
     size == otherTyped.size && 
     condition == otherTyped.condition && 
     status == otherTyped.status && 
-    deletedAt == otherTyped.deletedAt && 
-    coverImages == otherTyped.coverImages;
+    deletedAt == otherTyped.deletedAt;
     
   }
   @override
-  int get hashCode => Object.hashAll([id.hashCode, title.hashCode, price.hashCode, size.hashCode, condition.hashCode, status.hashCode, deletedAt.hashCode, coverImages.hashCode]);
+  int get hashCode => Object.hashAll([id.hashCode, title.hashCode, price.hashCode, size.hashCode, condition.hashCode, status.hashCode, deletedAt.hashCode]);
   
 
   Map<String, dynamic> toJson() {
@@ -141,7 +136,6 @@ class GetUserConversationsConversationsListing {
     if (deletedAt != null) {
       json['deletedAt'] = deletedAt!.toJson();
     }
-    json['coverImages'] = coverImages.map((e) => e.toJson()).toList();
     return json;
   }
 
@@ -153,41 +147,6 @@ class GetUserConversationsConversationsListing {
     required this.condition,
     required this.status,
     this.deletedAt,
-    required this.coverImages,
-  });
-}
-
-@immutable
-class GetUserConversationsConversationsListingCoverImages {
-  final String imageUrl;
-  GetUserConversationsConversationsListingCoverImages.fromJson(dynamic json):
-  
-  imageUrl = nativeFromJson<String>(json['imageUrl']);
-  @override
-  bool operator ==(Object other) {
-    if(identical(this, other)) {
-      return true;
-    }
-    if(other.runtimeType != runtimeType) {
-      return false;
-    }
-
-    final GetUserConversationsConversationsListingCoverImages otherTyped = other as GetUserConversationsConversationsListingCoverImages;
-    return imageUrl == otherTyped.imageUrl;
-    
-  }
-  @override
-  int get hashCode => imageUrl.hashCode;
-  
-
-  Map<String, dynamic> toJson() {
-    Map<String, dynamic> json = {};
-    json['imageUrl'] = nativeToJson<String>(imageUrl);
-    return json;
-  }
-
-  GetUserConversationsConversationsListingCoverImages({
-    required this.imageUrl,
   });
 }
 
@@ -196,11 +155,13 @@ class GetUserConversationsConversationsBuyer {
   final String id;
   final String email;
   final String fullName;
+  final String? avatarUrl;
   GetUserConversationsConversationsBuyer.fromJson(dynamic json):
   
   id = nativeFromJson<String>(json['id']),
   email = nativeFromJson<String>(json['email']),
-  fullName = nativeFromJson<String>(json['fullName']);
+  fullName = nativeFromJson<String>(json['fullName']),
+  avatarUrl = json['avatarUrl'] == null ? null : nativeFromJson<String>(json['avatarUrl']);
   @override
   bool operator ==(Object other) {
     if(identical(this, other)) {
@@ -213,11 +174,12 @@ class GetUserConversationsConversationsBuyer {
     final GetUserConversationsConversationsBuyer otherTyped = other as GetUserConversationsConversationsBuyer;
     return id == otherTyped.id && 
     email == otherTyped.email && 
-    fullName == otherTyped.fullName;
+    fullName == otherTyped.fullName && 
+    avatarUrl == otherTyped.avatarUrl;
     
   }
   @override
-  int get hashCode => Object.hashAll([id.hashCode, email.hashCode, fullName.hashCode]);
+  int get hashCode => Object.hashAll([id.hashCode, email.hashCode, fullName.hashCode, avatarUrl.hashCode]);
   
 
   Map<String, dynamic> toJson() {
@@ -225,6 +187,9 @@ class GetUserConversationsConversationsBuyer {
     json['id'] = nativeToJson<String>(id);
     json['email'] = nativeToJson<String>(email);
     json['fullName'] = nativeToJson<String>(fullName);
+    if (avatarUrl != null) {
+      json['avatarUrl'] = nativeToJson<String?>(avatarUrl);
+    }
     return json;
   }
 
@@ -232,6 +197,7 @@ class GetUserConversationsConversationsBuyer {
     required this.id,
     required this.email,
     required this.fullName,
+    this.avatarUrl,
   });
 }
 
@@ -241,12 +207,14 @@ class GetUserConversationsConversationsSeller {
   final String email;
   final String fullName;
   final EnumValue<VerificationStatus> verificationStatus;
+  final String? avatarUrl;
   GetUserConversationsConversationsSeller.fromJson(dynamic json):
   
   id = nativeFromJson<String>(json['id']),
   email = nativeFromJson<String>(json['email']),
   fullName = nativeFromJson<String>(json['fullName']),
-  verificationStatus = verificationStatusDeserializer(json['verificationStatus']);
+  verificationStatus = verificationStatusDeserializer(json['verificationStatus']),
+  avatarUrl = json['avatarUrl'] == null ? null : nativeFromJson<String>(json['avatarUrl']);
   @override
   bool operator ==(Object other) {
     if(identical(this, other)) {
@@ -260,11 +228,12 @@ class GetUserConversationsConversationsSeller {
     return id == otherTyped.id && 
     email == otherTyped.email && 
     fullName == otherTyped.fullName && 
-    verificationStatus == otherTyped.verificationStatus;
+    verificationStatus == otherTyped.verificationStatus && 
+    avatarUrl == otherTyped.avatarUrl;
     
   }
   @override
-  int get hashCode => Object.hashAll([id.hashCode, email.hashCode, fullName.hashCode, verificationStatus.hashCode]);
+  int get hashCode => Object.hashAll([id.hashCode, email.hashCode, fullName.hashCode, verificationStatus.hashCode, avatarUrl.hashCode]);
   
 
   Map<String, dynamic> toJson() {
@@ -275,6 +244,9 @@ class GetUserConversationsConversationsSeller {
     json['verificationStatus'] = 
     verificationStatusSerializer(verificationStatus)
     ;
+    if (avatarUrl != null) {
+      json['avatarUrl'] = nativeToJson<String?>(avatarUrl);
+    }
     return json;
   }
 
@@ -283,6 +255,7 @@ class GetUserConversationsConversationsSeller {
     required this.email,
     required this.fullName,
     required this.verificationStatus,
+    this.avatarUrl,
   });
 }
 

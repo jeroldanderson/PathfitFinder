@@ -215,9 +215,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
       final file = File(picked.path);
       final compressedBytes = await FlutterImageCompress.compressWithFile(
         file.absolute.path,
-        quality: 65,
-        minWidth: 512,
-        minHeight: 512,
+        quality: 45,
+        minWidth: 160,
+        minHeight: 160,
       );
       final bytes = compressedBytes ?? await file.readAsBytes();
       final dataUri = 'data:image/jpeg;base64,${base64Encode(bytes)}';

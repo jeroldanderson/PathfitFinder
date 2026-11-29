@@ -87,31 +87,39 @@ class _ChatScreenState extends State<ChatScreen> {
           widget.listing;
       final messages = widget.controller.messages(threadId);
       final peerName = widget.controller.otherPartyName(threadId);
+      final peerAvatarUrl =
+        widget.controller.otherPartyAvatar(threadId) ??
+        (!listing.owned ? listing.sellerAvatarUrl : null);      
+      final hasPeerAvatar =
+        peerAvatarUrl != null && peerAvatarUrl.trim().isNotEmpty;
       return Scaffold(
         appBar: AppBar(
           centerTitle: false,
           titleSpacing: 0,
           title: Row(
             children: [
-              Container(
-                width: 42,
-                height: 42,
-                alignment: Alignment.center,
-                decoration: const BoxDecoration(
-                  color: cream,
-                  shape: BoxShape.circle,
-                ),
-                child: Text(
-                  peerName.trim().isNotEmpty
-                      ? peerName.trim()[0].toUpperCase()
-                      : 'T',
-                  style: const TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w700,
-                    color: ink,
+              if (hasPeerAvatar)
+                Photo(peerAvatarUrl, width: 42, height: 42, radius: 21)
+              else
+                Container(
+                  width: 42,
+                  height: 42,
+                  alignment: Alignment.center,
+                  decoration: const BoxDecoration(
+                    color: cream,
+                    shape: BoxShape.circle,
+                  ),
+                  child: Text(
+                    peerName.trim().isNotEmpty
+                        ? peerName.trim()[0].toUpperCase()
+                        : 'T',
+                    style: const TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w700,
+                      color: ink,
+                    ),
                   ),
                 ),
-              ),
               const SizedBox(width: 11),
               Expanded(
                 child: Column(

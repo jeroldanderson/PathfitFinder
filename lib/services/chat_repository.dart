@@ -14,6 +14,7 @@ class ChatRepository {
     ExampleConnector? connector,
     fb_auth.FirebaseAuth? auth,
     NotificationService? notifications,
+    this.lookupListing,
   }) : _connector = connector ?? ExampleConnector.instance,
        _auth = auth ?? fb_auth.FirebaseAuth.instance,
        _notifications = notifications ?? NotificationService();
@@ -21,10 +22,12 @@ class ChatRepository {
   final ExampleConnector _connector;
   final fb_auth.FirebaseAuth _auth;
   final NotificationService _notifications;
+  final Listing? Function(String id)? lookupListing;
 
   final Map<String, List<ChatMessage>> _messagesByThread = {};
   final Map<String, String> _conversationIdByListing = {};
   final Map<String, String> _otherPartyNameByThread = {};
+  final Map<String, String?> _otherPartyAvatarByThread = {};
   final Map<String, String> _otherPartyIdByThread = {};
   final Map<String, String> _listingTitleByThread = {};
   final List<ConversationSummary> conversations = [];
@@ -48,6 +51,9 @@ class ChatRepository {
 
   String otherPartyName(String threadId) =>
       _otherPartyNameByThread[threadId] ?? 'Thomasian Seller';
+
+  String? otherPartyAvatar(String threadId) =>
+      _otherPartyAvatarByThread[threadId];
 
   Listing? listingForThread(String listingId, {String? conversationId}) {
     for (final conversation in conversations) {
@@ -76,9 +82,9 @@ class ChatRepository {
           ? row.seller.verificationStatus.stringValue == 'VERIFIED'
           : true;
 
-      final coverUrl = row.listing.coverImages.isNotEmpty
-          ? row.listing.coverImages.first.imageUrl
-          : 'assets/figma/8b601.png';
+      final cachedListing = lookupListing?.call(row.listing.id);
+      final sellerAvatar = row.seller.avatarUrl ?? cachedListing?.sellerAvatarUrl;
+      final peerAvatar = isBuyer ? sellerAvatar : row.buyer.avatarUrl;
 
       final listing = Listing(
         id: row.listing.id,
@@ -88,8 +94,11 @@ class ChatRepository {
         size: _formatSize(row.listing.size.stringValue),
         wornBy: 'Any',
         condition: _formatCondition(row.listing.condition.stringValue),
-        images: [coverUrl],
+        images: cachedListing != null && cachedListing.images.isNotEmpty
+            ? cachedListing.images
+            : const ['assets/figma/8b601.png'],
         sellerName: row.seller.fullName,
+        sellerAvatarUrl: sellerAvatar,
         sellerVerified: row.seller.verificationStatus.stringValue == 'VERIFIED',
         owned: !isBuyer,
         sold: row.listing.status.stringValue == 'SOLD',
@@ -100,14 +109,21 @@ class ChatRepository {
       final lastMsg = row.messages.isNotEmpty ? row.messages.first : null;
       final hasUnread =
           lastMsg != null && !lastMsg.isRead && lastMsg.sender.id != userId;
+      final previewText = lastMsg == null
+          ? 'No messages yet'
+          : (lastMsg.content.startsWith('[IMAGE]')
+                ? 'Sent a photo'
+                : lastMsg.content);
 
       _otherPartyIdByThread[row.id] = otherId;
       _otherPartyNameByThread[row.id] = otherName;
+      _otherPartyAvatarByThread[row.id] = peerAvatar;
       _listingTitleByThread[row.id] = listing.title;
       if (isBuyer) {
         _conversationIdByListing.putIfAbsent(listing.id, () => row.id);
         _otherPartyIdByThread.putIfAbsent(listing.id, () => otherId);
         _otherPartyNameByThread.putIfAbsent(listing.id, () => otherName);
+        _otherPartyAvatarByThread.putIfAbsent(listing.id, () => peerAvatar);
         _listingTitleByThread.putIfAbsent(listing.id, () => listing.title);
       }
 
@@ -117,7 +133,7 @@ class ChatRepository {
           listing: listing,
           otherPartyName: otherName,
           otherPartyVerified: otherVerified,
-          lastMessage: lastMsg?.content ?? 'No messages yet',
+          lastMessage: previewText,
           lastMessageAt: row.lastMessageAt.toDateTime(),
           hasUnread: hasUnread,
         ),
@@ -182,17 +198,19 @@ class ChatRepository {
     }
 
     if (resolvedConversationId == null) {
-      final listingsRes = await _connector.getAllListings().execute();
-      final match = listingsRes.data.listings.where((l) => l.id == listingId);
-      if (match.isEmpty) {
+      final listingRes = await _connector
+          .getListingById(id: listingId)
+          .execute();
+      final target = listingRes.data.listing;
+      if (target == null) {
         throw StateError('Listing not found.');
       }
-      if (match.first.status.stringValue == 'RESERVED') {
+      if (target.status.stringValue == 'RESERVED') {
         throw StateError(
           'This listing is reserved. New conversations are not available.',
         );
       }
-      final sellerId = match.first.seller.id;
+      final sellerId = target.seller.id;
       if (userId == sellerId) {
         throw StateError('You cannot message yourself on your own listing.');
       }
@@ -204,14 +222,16 @@ class ChatRepository {
           )
           .execute();
       resolvedConversationId = created.data.conversation_insert.id;
+      final sellerAvatar = lookupListing?.call(listingId)?.sellerAvatarUrl;
       _conversationIdByListing[listingId] = resolvedConversationId;
       _otherPartyIdByThread[resolvedConversationId] = sellerId;
-      _otherPartyNameByThread[resolvedConversationId] =
-          match.first.seller.fullName;
-      _listingTitleByThread[resolvedConversationId] = match.first.title;
+      _otherPartyNameByThread[resolvedConversationId] = target.seller.fullName;
+      _otherPartyAvatarByThread[resolvedConversationId] = sellerAvatar;
+      _listingTitleByThread[resolvedConversationId] = target.title;
       _otherPartyIdByThread[listingId] = sellerId;
-      _otherPartyNameByThread[listingId] = match.first.seller.fullName;
-      _listingTitleByThread[listingId] = match.first.title;
+      _otherPartyNameByThread[listingId] = target.seller.fullName;
+      _otherPartyAvatarByThread[listingId] = sellerAvatar;
+      _listingTitleByThread[listingId] = target.title;
     }
 
     await _connector
@@ -260,9 +280,9 @@ class ChatRepository {
     final file = File(localPath);
     final compressedBytes = await FlutterImageCompress.compressWithFile(
       file.absolute.path,
-      quality: 65,
-      minWidth: 720,
-      minHeight: 720,
+      quality: 48,
+      minWidth: 540,
+      minHeight: 540,
     );
     final bytes = compressedBytes ?? await file.readAsBytes();
     return 'data:image/jpeg;base64,${base64Encode(bytes)}';

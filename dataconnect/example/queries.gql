@@ -60,7 +60,20 @@ query GetAllListings @auth(level: PUBLIC) {
   }
 }
 
-# 4. Fetch all conversations for the current user (as buyer or seller), sorted by lastMessageAt
+# 4. Lightweight single-listing lookup for starting a chat (no Base64 images)
+query GetListingById($id: UUID!) @auth(level: PUBLIC) {
+  listing(id: $id) {
+    id
+    title
+    status
+    seller {
+      id
+      fullName
+    }
+  }
+}
+
+# 5. Fetch all conversations for the current user (lightweight metadata only)
 query GetUserConversations($userId: UUID!) @auth(level: PUBLIC) {
   conversations(
     where: {
@@ -81,20 +94,19 @@ query GetUserConversations($userId: UUID!) @auth(level: PUBLIC) {
       condition
       status
       deletedAt
-      coverImages: listingImages_on_listing(orderBy: [{ displayOrder: ASC }], limit: 1) {
-        imageUrl
-      }
     }
     buyer {
       id
       email
       fullName
+      avatarUrl
     }
     seller {
       id
       email
       fullName
       verificationStatus
+      avatarUrl
     }
     messages: messages_on_conversation(orderBy: [{ sentAt: DESC }], limit: 1) {
       content
@@ -107,7 +119,7 @@ query GetUserConversations($userId: UUID!) @auth(level: PUBLIC) {
   }
 }
 
-# 5. Fetch all messages in a conversation
+# 6. Fetch all messages in a conversation
 query GetConversationMessages($conversationId: UUID!) @auth(level: PUBLIC) {
   messages(
     where: { conversationId: { eq: $conversationId } }
@@ -125,7 +137,7 @@ query GetConversationMessages($conversationId: UUID!) @auth(level: PUBLIC) {
   }
 }
 
-# 6. Fetch all notifications for the current user, newest first
+# 7. Fetch all notifications for the current user, newest first
 query GetUserNotifications($userId: UUID!) @auth(level: PUBLIC) {
   notifications(
     where: { userId: { eq: $userId } }
@@ -141,7 +153,7 @@ query GetUserNotifications($userId: UUID!) @auth(level: PUBLIC) {
   }
 }
 
-# 7. Fetch all pending UST ID / RegForm verification submissions for admins
+# 8. Fetch all pending UST ID / RegForm verification submissions for admins
 query GetPendingVerifications @auth(level: PUBLIC) {
   verificationSubmissions(
     where: { status: { eq: PENDING } }

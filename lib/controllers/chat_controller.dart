@@ -27,6 +27,9 @@ class ChatController extends ChangeNotifier {
   String otherPartyName(String threadId) =>
       _repository.otherPartyName(threadId);
 
+  String? otherPartyAvatar(String threadId) =>
+  _repository.otherPartyAvatar(threadId);
+
   Listing? listingForThread(String listingId, {String? conversationId}) =>
       _repository.listingForThread(listingId, conversationId: conversationId);
 

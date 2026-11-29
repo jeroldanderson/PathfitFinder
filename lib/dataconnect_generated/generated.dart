@@ -42,6 +42,8 @@ part 'get_user_by_email.dart';
 
 part 'get_all_listings.dart';
 
+part 'get_listing_by_id.dart';
+
 part 'get_user_conversations.dart';
 
 part 'get_conversation_messages.dart';
@@ -553,6 +555,11 @@ class ExampleConnector {
   
   GetAllListingsVariablesBuilder getAllListings () {
     return GetAllListingsVariablesBuilder(dataConnect, );
+  }
+  
+  
+  GetListingByIdVariablesBuilder getListingById ({required String id, }) {
+    return GetListingByIdVariablesBuilder(dataConnect, id: id,);
   }
   
   
