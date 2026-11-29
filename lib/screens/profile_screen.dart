@@ -7,6 +7,7 @@ import 'package:flutter_image_compress/flutter_image_compress.dart';
 
 import '../controllers/chat_controller.dart';
 import '../controllers/marketplace_controller.dart';
+import '../controllers/theme_controller.dart';
 import '../dataconnect_generated/generated.dart';
 import '../services/firebase_auth_service.dart';
 import '../services/media_service.dart';
@@ -18,9 +19,15 @@ import 'listing_details_screen.dart';
 import 'sell_screen.dart';
 
 class ProfileScreen extends StatefulWidget {
-  const ProfileScreen({super.key, required this.market, required this.chat});
+  const ProfileScreen({
+    super.key,
+    required this.market,
+    required this.chat,
+    this.themeController,
+  });
   final MarketplaceController market;
   final ChatController chat;
+  final ThemeController? themeController;
   @override
   State<ProfileScreen> createState() => _ProfileScreenState();
 }
@@ -120,7 +127,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     final saved = await showModalBottomSheet<bool>(
       context: context,
       isScrollControlled: true,
-      backgroundColor: Colors.white,
+      backgroundColor: Theme.of(context).colorScheme.surface,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
@@ -241,6 +248,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
   }
 
   Widget _buildAvatar(String displayName) {
+    final colors = Theme.of(context).extension<AppColors>() ?? lightAppColors;
     final initial = displayName.trim().isNotEmpty
         ? displayName.trim()[0].toUpperCase()
         : 'T';
@@ -259,15 +267,15 @@ class _ProfileScreenState extends State<ProfileScreen> {
               height: 64,
               alignment: Alignment.center,
               decoration: BoxDecoration(
-                color: cream,
+                color: colors.cream,
                 borderRadius: BorderRadius.circular(22),
               ),
               child: Text(
                 initial,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 24,
                   fontWeight: FontWeight.w700,
-                  color: ink,
+                  color: colors.ink,
                 ),
               ),
             ),
@@ -279,19 +287,22 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 width: 24,
                 height: 24,
                 decoration: BoxDecoration(
-                  color: _uploadingAvatar ? surface : yellow,
+                  color: _uploadingAvatar ? colors.surface : colors.yellow,
                   shape: BoxShape.circle,
-                  border: Border.all(color: Colors.white, width: 2),
+                  border: Border.all(
+                    color: Theme.of(context).colorScheme.surface,
+                    width: 2,
+                  ),
                 ),
                 child: _uploadingAvatar
                     ? const Padding(
                         padding: EdgeInsets.all(4),
                         child: CircularProgressIndicator(strokeWidth: 2),
                       )
-                    : const Icon(
+                    : Icon(
                         Icons.camera_alt_outlined,
                         size: 13,
-                        color: ink,
+                        color: colors.ink,
                       ),
               ),
             ),
@@ -301,13 +312,14 @@ class _ProfileScreenState extends State<ProfileScreen> {
   }
 
   Widget _buildVerificationBadge() {
+    final colors = Theme.of(context).extension<AppColors>() ?? lightAppColors;
     final isVerified = _verificationStatus == 'VERIFIED';
     final isRejected = _verificationStatus == 'REJECTED';
     return Container(
       margin: const EdgeInsets.only(top: 8),
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
       decoration: BoxDecoration(
-        color: isVerified ? cream : surface,
+        color: isVerified ? colors.cream : colors.surface,
         borderRadius: BorderRadius.circular(10),
       ),
       child: Row(
@@ -320,7 +332,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 ? Icons.cancel_outlined
                 : Icons.hourglass_top_rounded,
             size: 14,
-            color: isRejected ? Colors.red : ink,
+            color: isRejected ? Colors.red : colors.ink,
           ),
           const SizedBox(width: 6),
           Flexible(
@@ -333,7 +345,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
               style: TextStyle(
                 fontSize: 11,
                 fontWeight: FontWeight.w600,
-                color: isRejected ? Colors.red : ink,
+                color: isRejected ? Colors.red : colors.ink,
               ),
             ),
           ),
@@ -344,6 +356,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final colors = Theme.of(context).extension<AppColors>() ?? lightAppColors;
     final all = widget.market.all.where((l) => l.owned).toList();
     final listings = all.where((l) {
       switch (_listingStatus) {
@@ -408,6 +421,80 @@ class _ProfileScreenState extends State<ProfileScreen> {
               ),
             ],
           ),
+          if (widget.themeController != null) ...[
+            const SizedBox(height: 16),
+            ListenableBuilder(
+              listenable: widget.themeController!,
+              builder: (context, _) {
+                final mode = widget.themeController!.themeMode;
+                final label = switch (mode) {
+                  ThemeMode.light => 'Light',
+                  ThemeMode.dark => 'Dark',
+                  ThemeMode.system => 'System',
+                };
+                return Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 8,
+                  ),
+                  decoration: BoxDecoration(
+                    color: Theme.of(context).colorScheme.surface,
+                    border: Border.all(color: Theme.of(context).dividerColor),
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.brightness_6_outlined, size: 20),
+                      const SizedBox(width: 10),
+                      const Expanded(
+                        child: Text(
+                          'Appearance',
+                          style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                      PopupMenuButton<ThemeMode>(
+                        key: const Key('theme-mode'),
+                        tooltip: 'Choose appearance',
+                        initialValue: mode,
+                        onSelected: widget.themeController!.setThemeMode,
+                        itemBuilder: (context) => const [
+                          PopupMenuItem(
+                            value: ThemeMode.system,
+                            child: Text('System'),
+                          ),
+                          PopupMenuItem(
+                            value: ThemeMode.light,
+                            child: Text('Light'),
+                          ),
+                          PopupMenuItem(
+                            value: ThemeMode.dark,
+                            child: Text('Dark'),
+                          ),
+                        ],
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 8,
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(label),
+                              const SizedBox(width: 4),
+                              const Icon(Icons.arrow_drop_down, size: 20),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                );
+              },
+            ),
+          ],
           const SizedBox(height: 26),
           Row(
             children: [
@@ -427,13 +514,13 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     const SizedBox(height: 6),
                     Text(
                       subtitleText,
-                      style: const TextStyle(fontSize: 11, color: muted),
+                      style: TextStyle(fontSize: 11, color: colors.muted),
                     ),
                     if (collegeText.isNotEmpty) ...[
                       const SizedBox(height: 4),
                       Text(
                         collegeText,
-                        style: const TextStyle(fontSize: 11, color: ink),
+                        style: TextStyle(fontSize: 11, color: colors.ink),
                       ),
                     ],
                     if (currentUser != null) _buildVerificationBadge(),
@@ -447,7 +534,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
             currentUser != null
                 ? 'Tap your photo to update it anytime (optional).'
                 : 'Sample profile · You are exploring the marketplace.',
-            style: const TextStyle(fontSize: 11, color: muted),
+            style: TextStyle(fontSize: 11, color: colors.muted),
           ),
           if (isAdmin) ...[
             const SizedBox(height: 18),
@@ -467,13 +554,16 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 width: double.infinity,
                 padding: const EdgeInsets.all(14),
                 decoration: BoxDecoration(
-                  color: cream,
+                  color: colors.cream,
                   borderRadius: BorderRadius.circular(14),
-                  border: Border.all(color: yellow),
+                  border: Border.all(color: colors.yellow),
                 ),
-                child: const Row(
+                child: Row(
                   children: [
-                    Icon(Icons.admin_panel_settings_outlined, color: ink),
+                    Icon(
+                      Icons.admin_panel_settings_outlined,
+                      color: colors.ink,
+                    ),
                     SizedBox(width: 12),
                     Expanded(
                       child: Column(
@@ -489,12 +579,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
                           SizedBox(height: 2),
                           Text(
                             'Inspect uploaded UST IDs & approve student accounts',
-                            style: TextStyle(fontSize: 11, color: muted),
+                            style: TextStyle(fontSize: 11, color: colors.muted),
                           ),
                         ],
                       ),
                     ),
-                    Icon(Icons.chevron_right, color: ink),
+                    Icon(Icons.chevron_right, color: colors.ink),
                   ],
                 ),
               ),
@@ -506,9 +596,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
             style: TextStyle(fontSize: 20, fontWeight: FontWeight.w600),
           ),
           const SizedBox(height: 4),
-          const Text(
+          Text(
             'Your uniforms, ready for their next class.',
-            style: TextStyle(fontSize: 11, color: muted),
+            style: TextStyle(fontSize: 11, color: colors.muted),
           ),
           const SizedBox(height: 12),
           SizedBox(
@@ -529,12 +619,14 @@ class _ProfileScreenState extends State<ProfileScreen> {
                         return !l.sold && !l.reserved;
                       }).length}',
                     ),
-                    selectedColor: ink,
-                    backgroundColor: surface,
+                    selectedColor: colors.ink,
+                    backgroundColor: colors.surface,
                     side: BorderSide.none,
                     labelStyle: TextStyle(
                       fontSize: 12,
-                      color: _listingStatus == status ? Colors.white : ink,
+                      color: _listingStatus == status
+                          ? Theme.of(context).colorScheme.surface
+                          : colors.ink,
                     ),
                     shape: const StadiumBorder(),
                     onSelected: (_) => setState(() => _listingStatus = status),
@@ -553,7 +645,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
               margin: const EdgeInsets.only(bottom: 16),
               padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(
-                border: Border.all(color: line),
+                border: Border.all(color: colors.line),
                 borderRadius: BorderRadius.circular(15),
               ),
               child: Column(
@@ -580,19 +672,20 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                 top: 4,
                                 right: 4,
                                 child: Material(
-                                  color: Colors.white.withValues(alpha: 0.9),
+                                  color: Theme.of(context).colorScheme.surface
+                                      .withValues(alpha: 0.9),
                                   shape: const CircleBorder(),
                                   child: InkWell(
                                     customBorder: const CircleBorder(),
                                     onTap: widget.market.loading
                                         ? null
                                         : () => _confirmDelete(l.id),
-                                    child: const Padding(
+                                    child: Padding(
                                       padding: EdgeInsets.all(5),
                                       child: Icon(
                                         Icons.delete_outline,
                                         size: 16,
-                                        color: ink,
+                                        color: colors.ink,
                                       ),
                                     ),
                                   ),
@@ -615,9 +708,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
                               const SizedBox(height: 6),
                               Text(
                                 '${l.size} · ${l.wornBy}-used · ${l.condition}',
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontSize: 10,
-                                  color: muted,
+                                  color: colors.muted,
                                 ),
                               ),
                               const SizedBox(height: 10),
@@ -641,7 +734,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                         Expanded(
                           child: TextButton(
                             style: TextButton.styleFrom(
-                              backgroundColor: surface,
+                              backgroundColor: colors.surface,
                               minimumSize: const Size(0, 44),
                               shape: RoundedRectangleBorder(
                                 borderRadius: BorderRadius.circular(12),

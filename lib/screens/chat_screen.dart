@@ -88,10 +88,11 @@ class _ChatScreenState extends State<ChatScreen> {
       final messages = widget.controller.messages(threadId);
       final peerName = widget.controller.otherPartyName(threadId);
       final peerAvatarUrl =
-        widget.controller.otherPartyAvatar(threadId) ??
-        (!listing.owned ? listing.sellerAvatarUrl : null);      
+          widget.controller.otherPartyAvatar(threadId) ??
+          (!listing.owned ? listing.sellerAvatarUrl : null);
       final hasPeerAvatar =
-        peerAvatarUrl != null && peerAvatarUrl.trim().isNotEmpty;
+          peerAvatarUrl != null && peerAvatarUrl.trim().isNotEmpty;
+      final colors = Theme.of(context).extension<AppColors>() ?? lightAppColors;
       return Scaffold(
         appBar: AppBar(
           centerTitle: false,
@@ -105,18 +106,18 @@ class _ChatScreenState extends State<ChatScreen> {
                   width: 42,
                   height: 42,
                   alignment: Alignment.center,
-                  decoration: const BoxDecoration(
-                    color: cream,
+                  decoration: BoxDecoration(
+                    color: colors.cream,
                     shape: BoxShape.circle,
                   ),
                   child: Text(
                     peerName.trim().isNotEmpty
                         ? peerName.trim()[0].toUpperCase()
                         : 'T',
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 16,
                       fontWeight: FontWeight.w700,
-                      color: ink,
+                      color: colors.ink,
                     ),
                   ),
                 ),
@@ -138,12 +139,12 @@ class _ChatScreenState extends State<ChatScreen> {
                           ),
                         ),
                         const SizedBox(width: 10),
-                        const DesignIcon('8a371.svg', size: 15),
+                        DesignIcon('8a371.svg', size: 15, color: colors.yellow),
                       ],
                     ),
-                    const Text(
+                    Text(
                       'Verified Thomasian',
-                      style: TextStyle(fontSize: 11, color: muted),
+                      style: TextStyle(fontSize: 11, color: colors.muted),
                     ),
                   ],
                 ),
@@ -157,7 +158,7 @@ class _ChatScreenState extends State<ChatScreen> {
                 context,
                 'Keep meetups inside UST campus and inspect the uniform before paying.',
               ),
-              icon: const DesignIcon('85f39.svg'),
+              icon: DesignIcon('85f39.svg', color: colors.ink),
             ),
           ],
         ),
@@ -169,7 +170,7 @@ class _ChatScreenState extends State<ChatScreen> {
                 child: Container(
                   padding: const EdgeInsets.all(10),
                   decoration: BoxDecoration(
-                    color: surface,
+                    color: colors.surface,
                     borderRadius: BorderRadius.circular(13),
                   ),
                   child: Row(
@@ -209,7 +210,7 @@ class _ChatScreenState extends State<ChatScreen> {
                                 fontSize: 10,
                                 color: listing.deleted
                                     ? Colors.red.shade700
-                                    : muted,
+                                    : colors.muted,
                                 fontWeight: listing.deleted
                                     ? FontWeight.w600
                                     : FontWeight.w400,
@@ -227,17 +228,17 @@ class _ChatScreenState extends State<ChatScreen> {
                   padding: const EdgeInsets.all(24),
                   controller: _scroll,
                   children: [
-                    const Center(
+                    Center(
                       child: Text(
                         'KEEP IT ON CAMPUS · CHECK BEFORE PAYING',
-                        style: TextStyle(fontSize: 9, color: muted),
+                        style: TextStyle(fontSize: 9, color: colors.muted),
                       ),
                     ),
                     const SizedBox(height: 18),
                     if (messages.isEmpty)
-                      const Text(
+                      Text(
                         'Start a conversation about this uniform.',
-                        style: TextStyle(color: muted),
+                        style: TextStyle(color: colors.muted),
                       ),
                     ...messages.map(
                       (message) => Align(
@@ -252,7 +253,9 @@ class _ChatScreenState extends State<ChatScreen> {
                             margin: const EdgeInsets.only(bottom: 18),
                             padding: const EdgeInsets.all(14),
                             decoration: BoxDecoration(
-                              color: message.mine ? cream : surface,
+                              color: message.mine
+                                  ? colors.cream
+                                  : colors.surface,
                               borderRadius: BorderRadius.circular(18),
                             ),
                             child: Column(
@@ -261,7 +264,16 @@ class _ChatScreenState extends State<ChatScreen> {
                                   : CrossAxisAlignment.start,
                               children: [
                                 if (message.imagePath == null)
-                                  Text(message.text)
+                                  Text(
+                                    message.text,
+                                    style: TextStyle(
+                                      color: message.mine
+                                          ? colors.ink
+                                          : Theme.of(context)
+                                                .colorScheme
+                                                .onSurface,
+                                    ),
+                                  )
                                 else
                                   Photo(
                                     message.imagePath!,
@@ -270,9 +282,12 @@ class _ChatScreenState extends State<ChatScreen> {
                                   ),
                                 if (message.mine && message.isRead) ...[
                                   const SizedBox(height: 4),
-                                  const Text(
+                                  Text(
                                     'Read',
-                                    style: TextStyle(fontSize: 9, color: muted),
+                                    style: TextStyle(
+                                      fontSize: 9,
+                                      color: colors.muted,
+                                    ),
                                   ),
                                 ],
                               ],
@@ -291,18 +306,18 @@ class _ChatScreenState extends State<ChatScreen> {
                     horizontal: 20,
                     vertical: 14,
                   ),
-                  decoration: const BoxDecoration(
-                    color: surface,
-                    border: Border(top: BorderSide(color: line)),
+                  decoration: BoxDecoration(
+                    color: colors.surface,
+                    border: Border(top: BorderSide(color: colors.line)),
                   ),
-                  child: const Row(
+                  child: Row(
                     children: [
-                      Icon(Icons.info_outline, size: 18, color: muted),
+                      Icon(Icons.info_outline, size: 18, color: colors.muted),
                       SizedBox(width: 10),
                       Expanded(
                         child: Text(
                           'This listing was deleted by the seller. You can no longer send messages in this thread.',
-                          style: TextStyle(fontSize: 12, color: muted),
+                          style: TextStyle(fontSize: 12, color: colors.muted),
                         ),
                       ),
                     ],
@@ -360,7 +375,7 @@ class _ChatScreenState extends State<ChatScreen> {
                                   showNotice(context, error);
                                 }
                               },
-                        icon: const DesignIcon('b3ede.svg'),
+                        icon: DesignIcon('b3ede.svg', color: colors.ink),
                       ),
                       Expanded(
                         child: TextField(

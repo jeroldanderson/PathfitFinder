@@ -191,6 +191,7 @@ class _ListingDetailsScreenState extends State<ListingDetailsScreen> {
       }
       final photo = _photo.clamp(0, listing.images.length - 1);
       final isOwner = widget.sellerView || listing.owned;
+      final colors = Theme.of(context).extension<AppColors>() ?? lightAppColors;
 
       return Scaffold(
         appBar: AppBar(
@@ -318,7 +319,7 @@ class _ListingDetailsScreenState extends State<ListingDetailsScreen> {
                         vertical: 8,
                       ),
                       decoration: BoxDecoration(
-                        color: cream,
+                        color: colors.cream,
                         borderRadius: BorderRadius.circular(20),
                       ),
                       child: Text(
@@ -327,7 +328,7 @@ class _ListingDetailsScreenState extends State<ListingDetailsScreen> {
                             : listing.reserved
                             ? 'Reserved'
                             : listing.condition} · ${listing.included}',
-                        style: const TextStyle(fontSize: 9),
+                        style: TextStyle(fontSize: 9, color: colors.ink),
                       ),
                     ),
                   ],
@@ -362,14 +363,15 @@ class _ListingDetailsScreenState extends State<ListingDetailsScreen> {
                 Container(
                   padding: const EdgeInsets.all(14),
                   decoration: BoxDecoration(
-                    color: surface,
+                    color: colors.surface,
                     borderRadius: BorderRadius.circular(14),
                   ),
                   child: Row(
                     children: [
-                      _spec('SIZE', _sizeName(listing.size)),
-                      _spec('WORN BY', listing.wornBy),
+                      _spec(colors, 'SIZE', _sizeName(listing.size)),
+                      _spec(colors, 'WORN BY', listing.wornBy),
                       _spec(
+                        colors,
                         'NUMBER',
                         listing.number.isEmpty ? 'None' : listing.number,
                       ),
@@ -499,15 +501,19 @@ class _ListingDetailsScreenState extends State<ListingDetailsScreen> {
       );
     },
   );
-  Widget _spec(String label, String value) => Expanded(
+  Widget _spec(AppColors colors, String label, String value) => Expanded(
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(label, style: const TextStyle(fontSize: 9, color: muted)),
+        Text(label, style: TextStyle(fontSize: 9, color: colors.muted)),
         const SizedBox(height: 10),
         Text(
           value,
-          style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+          style: TextStyle(
+            fontSize: 13,
+            fontWeight: FontWeight.w600,
+            color: Theme.of(context).colorScheme.onSurface,
+          ),
         ),
       ],
     ),

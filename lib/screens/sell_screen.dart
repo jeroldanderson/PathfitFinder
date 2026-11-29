@@ -130,351 +130,368 @@ class _SellScreenState extends State<SellScreen> {
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: _editor,
-    builder: (context, _) => Scaffold(
-      appBar: AppBar(
-        title: Text(_editing ? 'Edit listing' : 'Sell a uniform'),
-        actions: [
-          TextButton(
-            onPressed: _editing
-                ? _delete
-                : () {
-                    widget.market.saveDraft(_editor.buildListing());
-                    showNotice(
-                      context,
-                      'Draft saved on this device. You can continue editing later.',
-                    );
-                  },
-            child: Text(
-              _editing ? 'Delete Listing' : 'Save draft',
-              style: const TextStyle(fontSize: 11),
+    builder: (context, _) {
+      final colors = Theme.of(context).extension<AppColors>() ?? lightAppColors;
+      return Scaffold(
+        appBar: AppBar(
+          title: Text(_editing ? 'Edit listing' : 'Sell a uniform'),
+          actions: [
+            TextButton(
+              onPressed: _editing
+                  ? _delete
+                  : () {
+                      widget.market.saveDraft(_editor.buildListing());
+                      showNotice(
+                        context,
+                        'Draft saved on this device. You can continue editing later.',
+                      );
+                    },
+              child: Text(
+                _editing ? 'Delete Listing' : 'Save draft',
+                style: const TextStyle(fontSize: 11),
+              ),
             ),
-          ),
-        ],
-      ),
-      body: SafeArea(
-        child: PageBody(
-          padding: const EdgeInsets.fromLTRB(24, 12, 24, 24),
-          child: Form(
-            key: _form,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  _editing
-                      ? 'Update your uniform.'
-                      : 'Ready for its next class.',
-                  style: const TextStyle(
-                    fontSize: 25,
-                    fontWeight: FontWeight.w700,
+          ],
+        ),
+        body: SafeArea(
+          child: PageBody(
+            padding: const EdgeInsets.fromLTRB(24, 12, 24, 24),
+            child: Form(
+              key: _form,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    _editing
+                        ? 'Update your uniform.'
+                        : 'Ready for its next class.',
+                    style: const TextStyle(
+                      fontSize: 25,
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  _editing
-                      ? 'Keep the details right for your next buyer.'
-                      : 'Make space. Help a fellow Thomasian.',
-                  style: const TextStyle(fontSize: 13, color: muted),
-                ),
-                const SizedBox(height: 18),
-                SizedBox(
-                  height: 110,
-                  child: ListView(
-                    scrollDirection: Axis.horizontal,
-                    children: [
-                      ...List.generate(
-                        _editor.images.length,
-                        (i) => Padding(
-                          padding: const EdgeInsets.only(right: 12),
-                          child: SizedBox(
-                            width: 106,
-                            child: Stack(
-                              children: [
-                                Photo(
-                                  _editor.images[i],
-                                  width: 106,
-                                  height: 104,
-                                ),
-                                if (i == 0)
-                                  Positioned(
-                                    left: 7,
-                                    bottom: 10,
-                                    child: Container(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 8,
-                                        vertical: 4,
-                                      ),
-                                      decoration: BoxDecoration(
-                                        color: Colors.white,
-                                        borderRadius: BorderRadius.circular(6),
-                                      ),
-                                      child: const Text(
-                                        'Cover',
-                                        style: TextStyle(
-                                          fontSize: 9,
-                                          fontWeight: FontWeight.w600,
+                  const SizedBox(height: 6),
+                  Text(
+                    _editing
+                        ? 'Keep the details right for your next buyer.'
+                        : 'Make space. Help a fellow Thomasian.',
+                    style: TextStyle(fontSize: 13, color: colors.muted),
+                  ),
+                  const SizedBox(height: 18),
+                  SizedBox(
+                    height: 110,
+                    child: ListView(
+                      scrollDirection: Axis.horizontal,
+                      children: [
+                        ...List.generate(
+                          _editor.images.length,
+                          (i) => Padding(
+                            padding: const EdgeInsets.only(right: 12),
+                            child: SizedBox(
+                              width: 106,
+                              child: Stack(
+                                children: [
+                                  Photo(
+                                    _editor.images[i],
+                                    width: 106,
+                                    height: 104,
+                                  ),
+                                  if (i == 0)
+                                    Positioned(
+                                      left: 7,
+                                      bottom: 10,
+                                      child: Container(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 8,
+                                          vertical: 4,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: colors.surface,
+                                          borderRadius: BorderRadius.circular(
+                                            6,
+                                          ),
+                                        ),
+                                        child: Text(
+                                          'Cover',
+                                          style: TextStyle(
+                                            fontSize: 9,
+                                            fontWeight: FontWeight.w600,
+                                            color: colors.ink,
+                                          ),
                                         ),
                                       ),
                                     ),
-                                  ),
-                                Positioned(
-                                  top: 2,
-                                  right: 2,
-                                  child: SizedBox(
-                                    width: 30,
-                                    height: 30,
-                                    child: IconButton.filled(
-                                      tooltip: 'Remove photo',
-                                      onPressed: () => _editor.removePhoto(i),
-                                      style: IconButton.styleFrom(
-                                        backgroundColor: Colors.white,
-                                        foregroundColor: ink,
-                                        padding: EdgeInsets.zero,
+                                  Positioned(
+                                    top: 2,
+                                    right: 2,
+                                    child: SizedBox(
+                                      width: 30,
+                                      height: 30,
+                                      child: IconButton.filled(
+                                        tooltip: 'Remove photo',
+                                        onPressed: () => _editor.removePhoto(i),
+                                        style: IconButton.styleFrom(
+                                          backgroundColor: colors.surface,
+                                          foregroundColor: colors.ink,
+                                          padding: EdgeInsets.zero,
+                                        ),
+                                        icon: const Icon(Icons.close, size: 16),
                                       ),
-                                      icon: const Icon(Icons.close, size: 16),
                                     ),
                                   ),
-                                ),
-                              ],
+                                ],
+                              ),
                             ),
+                          ),
+                        ),
+                        if (_editor.images.length < 6)
+                          SizedBox(
+                            width: 118,
+                            height: 104,
+                            child: OutlinedButton(
+                              onPressed: _editor.picking
+                                  ? null
+                                  : () => _editor.pick(),
+                              child: Column(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  DesignIcon('b3ede.svg', color: colors.ink),
+                                  SizedBox(height: 12),
+                                  Text(
+                                    'Add photo',
+                                    style: TextStyle(
+                                      fontSize: 11,
+                                      color: colors.ink,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: OutlinedButton(
+                          onPressed: _editor.picking
+                              ? null
+                              : () => _editor.pick(camera: true),
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              DesignIcon(
+                                '835c5.svg',
+                                size: 20,
+                                color: colors.ink,
+                              ),
+                              SizedBox(width: 8),
+                              Flexible(
+                                child: Text(
+                                  'Take photo',
+                                  style: TextStyle(fontSize: 12),
+                                ),
+                              ),
+                            ],
                           ),
                         ),
                       ),
-                      if (_editor.images.length < 6)
-                        SizedBox(
-                          width: 118,
-                          height: 104,
-                          child: OutlinedButton(
-                            onPressed: _editor.picking
-                                ? null
-                                : () => _editor.pick(),
-                            child: const Column(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                DesignIcon('b3ede.svg'),
-                                SizedBox(height: 12),
-                                Text(
-                                  'Add photo',
-                                  style: TextStyle(fontSize: 11),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: OutlinedButton(
+                          onPressed: _editor.picking
+                              ? null
+                              : () => _editor.pick(),
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              DesignIcon(
+                                '29627.svg',
+                                size: 20,
+                                color: colors.ink,
+                              ),
+                              SizedBox(width: 8),
+                              Flexible(
+                                child: Text(
+                                  'From gallery',
+                                  style: TextStyle(fontSize: 12),
                                 ),
-                              ],
-                            ),
+                              ),
+                            ],
                           ),
                         ),
+                      ),
                     ],
                   ),
-                ),
-                const SizedBox(height: 8),
-                Row(
-                  children: [
-                    Expanded(
-                      child: OutlinedButton(
-                        onPressed: _editor.picking
-                            ? null
-                            : () => _editor.pick(camera: true),
-                        child: const Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            DesignIcon('835c5.svg', size: 20),
-                            SizedBox(width: 8),
-                            Flexible(
-                              child: Text(
-                                'Take photo',
-                                style: TextStyle(fontSize: 12),
-                              ),
-                            ),
-                          ],
+                  if (_editor.picking) const LinearProgressIndicator(),
+                  if (_editor.error != null)
+                    Text(
+                      _editor.error!,
+                      style: TextStyle(
+                        color: Theme.of(context).colorScheme.error,
+                        fontSize: 12,
+                      ),
+                    ),
+                  if (_editor.images.isEmpty)
+                    TextButton(
+                      onPressed: _editor.addSamplePhotos,
+                      child: const Text(
+                        'Use sample uniform photos for preview',
+                        style: TextStyle(fontSize: 11),
+                      ),
+                    ),
+                  const SizedBox(height: 16),
+                  Field(
+                    'Price',
+                    child: TextFormField(
+                      key: const Key('listing-price'),
+                      initialValue: _editor.price,
+                      onChanged: (v) => _editor.price = v,
+                      keyboardType: TextInputType.number,
+                      inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                      validator: ListingEditorController.validatePrice,
+                      decoration: const InputDecoration(
+                        prefixText: '₱ ',
+                        hintText: '350',
+                      ),
+                    ),
+                  ),
+                  Field(
+                    'Uniform type',
+                    child: _dropdown(_editor.sport, const [
+                      'Fitness',
+                      'Arnis',
+                      'Badminton',
+                      'Pickle Ball',
+                      'Spike Ball',
+                      'Swimming',
+                      'Table Tennis',
+                      'Taekwondo',
+                      'Track and Field',
+                      'Folk Dance',
+                      'Social Dance',
+                      'Philippine Games',
+                      'Adapted PE',
+                      'Basketball',
+                      'Beach Volleyball',
+                      'Football',
+                      'Futsal',
+                      'Handball',
+                      'Korfball',
+                      'Sepak Takraw',
+                      'Softball',
+                      'Volleyball',
+                    ], (v) => _editor.sport = v),
+                  ),
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(
+                        child: Field(
+                          'Size',
+                          child: _dropdown(_editor.size, const [
+                            'XS',
+                            'S',
+                            'M',
+                            'L',
+                            'XL',
+                            '2XL',
+                          ], (v) => _editor.size = v),
                         ),
                       ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: OutlinedButton(
-                        onPressed: _editor.picking
-                            ? null
-                            : () => _editor.pick(),
-                        child: const Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            DesignIcon('29627.svg', size: 20),
-                            SizedBox(width: 8),
-                            Flexible(
-                              child: Text(
-                                'From gallery',
-                                style: TextStyle(fontSize: 12),
-                              ),
-                            ),
-                          ],
+                      const SizedBox(width: 14),
+                      Expanded(
+                        child: Field(
+                          'Condition',
+                          child: _dropdown(_editor.condition, const [
+                            'Like new',
+                            'Good',
+                            'Well-used',
+                          ], (v) => _editor.condition = v),
                         ),
                       ),
-                    ),
-                  ],
-                ),
-                if (_editor.picking) const LinearProgressIndicator(),
-                if (_editor.error != null)
-                  Text(
-                    _editor.error!,
-                    style: TextStyle(
-                      color: Theme.of(context).colorScheme.error,
-                      fontSize: 12,
-                    ),
+                    ],
                   ),
-                if (_editor.images.isEmpty)
-                  TextButton(
-                    onPressed: _editor.addSamplePhotos,
-                    child: const Text(
-                      'Use sample uniform photos for preview',
-                      style: TextStyle(fontSize: 11),
-                    ),
-                  ),
-                const SizedBox(height: 16),
-                Field(
-                  'Price',
-                  child: TextFormField(
-                    key: const Key('listing-price'),
-                    initialValue: _editor.price,
-                    onChanged: (v) => _editor.price = v,
-                    keyboardType: TextInputType.number,
-                    inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                    validator: ListingEditorController.validatePrice,
-                    decoration: const InputDecoration(
-                      prefixText: '₱ ',
-                      hintText: '350',
-                    ),
-                  ),
-                ),
-                Field(
-                  'Uniform type',
-                  child: _dropdown(_editor.sport, const [
-                    'Fitness',
-                    'Arnis',
-                    'Badminton',
-                    'Pickle Ball',
-                    'Spike Ball',
-                    'Swimming',
-                    'Table Tennis',
-                    'Taekwondo',
-                    'Track and Field',
-                    'Folk Dance',
-                    'Social Dance',
-                    'Philippine Games',
-                    'Adapted PE',
-                    'Basketball',
-                    'Beach Volleyball',
-                    'Football',
-                    'Futsal',
-                    'Handball',
-                    'Korfball',
-                    'Sepak Takraw',
-                    'Softball',
-                    'Volleyball',
-                  ], (v) => _editor.sport = v),
-                ),
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Expanded(
-                      child: Field(
-                        'Size',
-                        child: _dropdown(_editor.size, const [
-                          'XS',
-                          'S',
-                          'M',
-                          'L',
-                          'XL',
-                          '2XL',
-                        ], (v) => _editor.size = v),
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(
+                        child: Field(
+                          'Previously worn by',
+                          child: _dropdown(_editor.wornBy, const [
+                            'Male',
+                            'Female',
+                          ], (v) => _editor.wornBy = v),
+                        ),
                       ),
-                    ),
-                    const SizedBox(width: 14),
-                    Expanded(
-                      child: Field(
-                        'Condition',
-                        child: _dropdown(_editor.condition, const [
-                          'Like new',
-                          'Good',
-                          'Well-used',
-                        ], (v) => _editor.condition = v),
-                      ),
-                    ),
-                  ],
-                ),
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Expanded(
-                      child: Field(
-                        'Previously worn by',
-                        child: _dropdown(_editor.wornBy, const [
-                          'Male',
-                          'Female',
-                        ], (v) => _editor.wornBy = v),
-                      ),
-                    ),
-                    const SizedBox(width: 14),
-                    Expanded(
-                      child: Field(
-                        'Jersey number (optional)',
-                        child: TextFormField(
-                          initialValue: _editor.number,
-                          onChanged: (v) => _editor.number = v,
-                          keyboardType: TextInputType.number,
-                          maxLength: 3,
-                          inputFormatters: [
-                            FilteringTextInputFormatter.digitsOnly,
-                          ],
-                          decoration: const InputDecoration(
-                            hintText: '12',
-                            counterText: '',
+                      const SizedBox(width: 14),
+                      Expanded(
+                        child: Field(
+                          'Jersey number (optional)',
+                          child: TextFormField(
+                            initialValue: _editor.number,
+                            onChanged: (v) => _editor.number = v,
+                            keyboardType: TextInputType.number,
+                            maxLength: 3,
+                            inputFormatters: [
+                              FilteringTextInputFormatter.digitsOnly,
+                            ],
+                            decoration: const InputDecoration(
+                              hintText: '12',
+                              counterText: '',
+                            ),
                           ),
                         ),
                       ),
-                    ),
-                  ],
-                ),
-                Field(
-                  'What’s included',
-                  child: _dropdown(_editor.included, const [
-                    'Complete set',
-                    'Separates',
-                  ], (v) => _editor.included = v),
-                ),
-                Field(
-                  'Tell its story',
-                  child: TextFormField(
-                    key: const Key('listing-description'),
-                    initialValue: _editor.description,
-                    onChanged: (v) => _editor.description = v,
-                    maxLength: 300,
-                    minLines: 3,
-                    maxLines: 5,
-                    validator: (v) => v == null || v.trim().isEmpty
-                        ? 'Describe the uniform and its condition.'
-                        : null,
-                    decoration: const InputDecoration(
-                      hintText: 'How was it used? Mention any marks or wear.',
+                    ],
+                  ),
+                  Field(
+                    'What’s included',
+                    child: _dropdown(_editor.included, const [
+                      'Complete set',
+                      'Separates',
+                    ], (v) => _editor.included = v),
+                  ),
+                  Field(
+                    'Tell its story',
+                    child: TextFormField(
+                      key: const Key('listing-description'),
+                      initialValue: _editor.description,
+                      onChanged: (v) => _editor.description = v,
+                      maxLength: 300,
+                      minLines: 3,
+                      maxLines: 5,
+                      validator: (v) => v == null || v.trim().isEmpty
+                          ? 'Describe the uniform and its condition.'
+                          : null,
+                      decoration: const InputDecoration(
+                        hintText: 'How was it used? Mention any marks or wear.',
+                      ),
                     ),
                   ),
-                ),
-                const Text(
-                  'Listings are visible to fellow Thomasians only. Avoid sharing personal information in your description.',
-                  style: TextStyle(fontSize: 11, color: muted),
-                ),
-                const SizedBox(height: 16),
-                PrimaryButton(
-                  _editing
-                      ? 'Save Changes'
-                      : (FirebaseAuth.instance.currentUser == null
-                            ? 'Publish preview listing'
-                            : 'Publish listing'),
-                  loading: widget.market.loading,
-                  onPressed: _save,
-                ),
-              ],
+                  Text(
+                    'Listings are visible to fellow Thomasians only. Avoid sharing personal information in your description.',
+                    style: TextStyle(fontSize: 11, color: colors.muted),
+                  ),
+                  const SizedBox(height: 16),
+                  PrimaryButton(
+                    _editing
+                        ? 'Save Changes'
+                        : (FirebaseAuth.instance.currentUser == null
+                              ? 'Publish preview listing'
+                              : 'Publish listing'),
+                    loading: widget.market.loading,
+                    onPressed: _save,
+                  ),
+                ],
+              ),
             ),
           ),
         ),
-      ),
-    ),
+      );
+    },
   );
   Widget _dropdown(
     String value,
@@ -483,8 +500,16 @@ class _SellScreenState extends State<SellScreen> {
   ) => DropdownButtonFormField<String>(
     initialValue: value,
     isExpanded: true,
-    icon: const DesignIcon('88006.svg', size: 18),
-    style: const TextStyle(fontFamily: 'Inter', fontSize: 13, color: ink),
+    icon: DesignIcon(
+      '88006.svg',
+      size: 18,
+      color: Theme.of(context).colorScheme.onSurface,
+    ),
+    style: TextStyle(
+      fontFamily: 'Inter',
+      fontSize: 13,
+      color: Theme.of(context).colorScheme.onSurface,
+    ),
     items: options
         .map(
           (v) => DropdownMenuItem(

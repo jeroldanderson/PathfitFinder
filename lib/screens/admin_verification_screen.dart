@@ -10,7 +10,7 @@ const Set<String> kAdminEmails = {
   'jeroldandre.deguzman.cics@ust.edu.ph',
   'jaycee.delarosa.cics@ust.edu.ph',
   'vincentelbert.venancio.cics@ust.edu.ph',
-  'johnmatthew.kong.cics@ust.edu.ph'
+  'johnmatthew.kong.cics@ust.edu.ph',
 };
 
 class AdminVerificationScreen extends StatefulWidget {
@@ -138,6 +138,7 @@ class _AdminVerificationScreenState extends State<AdminVerificationScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final colors = Theme.of(context).extension<AppColors>() ?? lightAppColors;
     return Scaffold(
       appBar: AppBar(
         title: const Text('Admin · ID Verifications'),
@@ -226,14 +227,15 @@ class _AdminVerificationScreenState extends State<AdminVerificationScreen> {
                                   vertical: 5,
                                 ),
                                 decoration: BoxDecoration(
-                                  color: cream,
+                                  color: colors.cream,
                                   borderRadius: BorderRadius.circular(12),
                                 ),
-                                child: const Text(
+                                child: Text(
                                   'PENDING',
                                   style: TextStyle(
                                     fontSize: 10,
                                     fontWeight: FontWeight.w700,
+                                    color: colors.ink,
                                   ),
                                 ),
                               ),
@@ -302,9 +304,9 @@ class _AdminVerificationScreenState extends State<AdminVerificationScreen> {
                                   onPressed: isBusy
                                       ? null
                                       : () => _review(
-                                            item,
-                                            VerificationStatus.REJECTED,
-                                          ),
+                                          item,
+                                          VerificationStatus.REJECTED,
+                                        ),
                                   child: const Text('Reject'),
                                 ),
                               ),

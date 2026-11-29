@@ -8,12 +8,19 @@ import 'package:image_picker/image_picker.dart';
 import '../theme.dart';
 
 class DesignIcon extends StatelessWidget {
-  const DesignIcon(this.file, {super.key, this.size = 22});
+  const DesignIcon(this.file, {super.key, this.size = 22, this.color});
   final String file;
   final double size;
+  final Color? color;
   @override
-  Widget build(BuildContext context) =>
-      SvgPicture.asset('assets/figma/$file', width: size, height: size);
+  Widget build(BuildContext context) => SvgPicture.asset(
+    'assets/figma/$file',
+    width: size,
+    height: size,
+    colorFilter: color == null
+        ? null
+        : ColorFilter.mode(color!, BlendMode.srcIn),
+  );
 }
 
 class Brand extends StatelessWidget {

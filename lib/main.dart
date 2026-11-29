@@ -4,6 +4,7 @@ import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/material.dart';
 import 'package:pathfitfinder/firebase_options.dart';
 
+import 'controllers/theme_controller.dart';
 import 'screens/auth_screen.dart';
 import 'screens/email_verification_screen.dart';
 import 'screens/marketplace_screen.dart';
@@ -15,36 +16,45 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
   FirebaseMessaging.onBackgroundMessage(firebaseMessagingBackgroundHandler);
-  runApp(const MyApp());
+  final themeController = ThemeController.instance;
+  await themeController.load();
+  runApp(MyApp(themeController: themeController));
 }
 
 class MyApp extends StatelessWidget {
-  const MyApp({super.key});
+  const MyApp({super.key, this.themeController});
+  final ThemeController? themeController;
 
   @override
   Widget build(BuildContext context) {
     final authService = FirebaseAuthService();
-    return MaterialApp(
-      title: 'PathFitFinder',
-      debugShowCheckedModeBanner: false,
-      theme: buildTheme(),
-      home: StreamBuilder<User?>(
-        stream: FirebaseAuth.instance.authStateChanges(),
-        builder: (context, snapshot) {
-          if (snapshot.connectionState == ConnectionState.waiting) {
-            return const Scaffold(
-              body: Center(child: CircularProgressIndicator()),
-            );
-          }
-          if (snapshot.hasData) {
-            final user = snapshot.data!;
-            if (!user.emailVerified) {
-              return EmailVerificationScreen(email: user.email ?? '');
+    final controller = themeController ?? ThemeController.instance;
+    return ListenableBuilder(
+      listenable: controller,
+      builder: (context, _) => MaterialApp(
+        title: 'PathFitFinder',
+        debugShowCheckedModeBanner: false,
+        theme: lightTheme,
+        darkTheme: darkTheme,
+        themeMode: controller.themeMode,
+        home: StreamBuilder<User?>(
+          stream: FirebaseAuth.instance.authStateChanges(),
+          builder: (context, snapshot) {
+            if (snapshot.connectionState == ConnectionState.waiting) {
+              return const Scaffold(
+                body: Center(child: CircularProgressIndicator()),
+              );
             }
-            return const MarketplaceScreen();
-          }
-          return AuthScreen(authService: authService);
-        },
+            if (snapshot.hasData) {
+              final user = snapshot.data!;
+              if (!user.emailVerified) {
+                return EmailVerificationScreen(email: user.email ?? '');
+              }
+              return MarketplaceScreen(themeController: controller);
+            }
+            return AuthScreen(authService: authService);
+          },
+        ),
       ),
     );
   }

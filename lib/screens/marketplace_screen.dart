@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../controllers/chat_controller.dart';
 import '../controllers/marketplace_controller.dart';
 import '../controllers/notification_controller.dart';
+import '../controllers/theme_controller.dart';
 import '../models/listing.dart';
 import '../services/chat_repository.dart';
 import '../theme.dart';
@@ -18,7 +19,8 @@ import 'profile_screen.dart';
 import 'sell_screen.dart';
 
 class MarketplaceScreen extends StatefulWidget {
-  const MarketplaceScreen({super.key});
+  const MarketplaceScreen({super.key, this.themeController});
+  final ThemeController? themeController;
   @override
   State<MarketplaceScreen> createState() => _MarketplaceScreenState();
 }
@@ -76,7 +78,11 @@ class _MarketplaceScreenState extends State<MarketplaceScreen> {
           0 => _browse(),
           1 => _saved(),
           3 => _inbox(),
-          _ => ProfileScreen(market: _market, chat: _chat),
+          _ => ProfileScreen(
+            market: _market,
+            chat: _chat,
+            themeController: widget.themeController ?? ThemeController.instance,
+          ),
         },
       ),
       bottomNavigationBar: SafeArea(
@@ -85,6 +91,8 @@ class _MarketplaceScreenState extends State<MarketplaceScreen> {
           listenable: _chat,
           builder: (context, _) {
             final hasUnreadInbox = _chat.conversations.any((c) => c.hasUnread);
+            final colors =
+                Theme.of(context).extension<AppColors>() ?? lightAppColors;
             return Container(
               decoration: const BoxDecoration(
                 border: Border(top: BorderSide(color: line)),
@@ -133,7 +141,14 @@ class _MarketplaceScreenState extends State<MarketplaceScreen> {
                                     color: i == 2 ? yellow : Colors.transparent,
                                     borderRadius: BorderRadius.circular(14),
                                   ),
-                                  child: DesignIcon(icons[i]),
+                                  child: DesignIcon(
+                                    icons[i],
+                                    color: i == 2
+                                        ? null
+                                        : _tab == i
+                                        ? colors.ink
+                                        : colors.muted,
+                                  ),
                                 ),
                                 if (i == 3 && hasUnreadInbox)
                                   Positioned(
@@ -316,7 +331,7 @@ class _MarketplaceScreenState extends State<MarketplaceScreen> {
             width: double.infinity,
             padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(
-              color: cream,
+              color: Theme.of(context).extension<AppColors>()?.cream ?? cream,
               borderRadius: BorderRadius.circular(17),
             ),
             child: Row(
