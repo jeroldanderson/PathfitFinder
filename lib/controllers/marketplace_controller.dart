@@ -60,8 +60,9 @@ class MarketplaceController extends ChangeNotifier {
 
   bool isSaved(String id) => _saved.contains(id);
 
-  List<Listing> get saved =>
-      all.where((l) => _saved.contains(l.id) && !l.sold).toList();
+  List<Listing> get saved => all
+      .where((l) => _saved.contains(l.id) && !l.sold && !l.reserved)
+      .toList();
 
   void toggleSaved(String id) {
     if (!_saved.add(id)) _saved.remove(id);
@@ -112,6 +113,28 @@ class MarketplaceController extends ChangeNotifier {
     notifyListeners();
     try {
       await _repository.markAsSold(id);
+    } finally {
+      loading = false;
+      notifyListeners();
+    }
+  }
+
+  Future<void> markReserved(String id) async {
+    loading = true;
+    notifyListeners();
+    try {
+      await _repository.markReserved(id);
+    } finally {
+      loading = false;
+      notifyListeners();
+    }
+  }
+
+  Future<void> markAvailable(String id) async {
+    loading = true;
+    notifyListeners();
+    try {
+      await _repository.markAvailable(id);
     } finally {
       loading = false;
       notifyListeners();

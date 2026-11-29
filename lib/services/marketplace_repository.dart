@@ -2,7 +2,6 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:firebase_auth/firebase_auth.dart' as fb_auth;
-import 'package:firebase_data_connect/firebase_data_connect.dart';
 import 'package:flutter_image_compress/flutter_image_compress.dart';
 
 import '../dataconnect_generated/generated.dart';
@@ -14,9 +13,9 @@ class MarketplaceRepository {
     ExampleConnector? connector,
     fb_auth.FirebaseAuth? auth,
     NotificationService? notifications,
-  })  : _connector = connector ?? ExampleConnector.instance,
-        _auth = auth ?? fb_auth.FirebaseAuth.instance,
-        _notifications = notifications ?? NotificationService();
+  }) : _connector = connector ?? ExampleConnector.instance,
+       _auth = auth ?? fb_auth.FirebaseAuth.instance,
+       _notifications = notifications ?? NotificationService();
 
   final ExampleConnector _connector;
   final fb_auth.FirebaseAuth _auth;
@@ -80,6 +79,7 @@ class MarketplaceRepository {
                 currentEmail != null &&
                 row.seller.email.trim().toLowerCase() == currentEmail,
             sold: row.status.stringValue == 'SOLD',
+            reserved: row.status.stringValue == 'RESERVED',
           );
         }),
       );
@@ -112,7 +112,9 @@ class MarketplaceRepository {
     );
 
     final email = _auth.currentUser!.email!.trim().toLowerCase();
-    final userProfileRes = await _connector.getUserByEmail(email: email).execute();
+    final userProfileRes = await _connector
+        .getUserByEmail(email: email)
+        .execute();
     final currentProfile = userProfileRes.data.users.isNotEmpty
         ? userProfileRes.data.users.first
         : null;
@@ -129,7 +131,8 @@ class MarketplaceRepository {
       number: draft.number,
       included: draft.included,
       description: draft.description,
-      sellerName: currentProfile?.fullName ??
+      sellerName:
+          currentProfile?.fullName ??
           (_auth.currentUser?.displayName ?? 'Thomasian Member'),
       sellerCollege: currentProfile?.collegeOrFaculty ?? '',
       sellerAvatarUrl: currentProfile?.avatarUrl,
@@ -137,6 +140,7 @@ class MarketplaceRepository {
           currentProfile?.verificationStatus.stringValue == 'VERIFIED',
       owned: true,
       sold: false,
+      reserved: false,
     );
     listings.insert(0, saved);
     return saved;
@@ -157,7 +161,13 @@ class MarketplaceRepository {
         .previousOwnerGender(_genderToEnum(updated.wornBy))
         .hasAssignedNumber(updated.number.trim().isNotEmpty)
         .condition(_conditionToEnum(updated.condition))
-        .status(updated.sold ? ListingStatus.SOLD : ListingStatus.AVAILABLE)
+        .status(
+          updated.sold
+              ? ListingStatus.SOLD
+              : updated.reserved
+              ? ListingStatus.RESERVED
+              : ListingStatus.AVAILABLE,
+        )
         .execute();
 
     final finalImages = <String>[];
@@ -216,6 +226,13 @@ class MarketplaceRepository {
 
   Future<void> markAsSold(String listingId) async {
     final userId = await _requireCurrentUserId();
+    String oldStatus = 'AVAILABLE';
+    for (final listing in listings) {
+      if (listing.id == listingId && listing.reserved) {
+        oldStatus = 'RESERVED';
+        break;
+      }
+    }
     await _connector
         .updateListing(id: listingId)
         .status(ListingStatus.SOLD)
@@ -227,13 +244,13 @@ class MarketplaceRepository {
           changedById: userId,
           fieldName: 'status',
         )
-        .oldValue('AVAILABLE')
+        .oldValue(oldStatus)
         .newValue('SOLD')
         .execute();
 
     final idx = listings.indexWhere((l) => l.id == listingId);
     if (idx >= 0) {
-      final soldListing = listings[idx].copyWith(sold: true);
+      final soldListing = listings[idx].copyWith(sold: true, reserved: false);
       listings[idx] = soldListing;
       await _notifyInterestedBuyers(
         sellerId: userId,
@@ -242,6 +259,52 @@ class MarketplaceRepository {
         title: '${soldListing.title} was marked as sold',
         body: 'This uniform has found a new home.',
       );
+    }
+  }
+
+  Future<void> markReserved(String listingId) async {
+    final userId = await _requireCurrentUserId();
+    await _connector
+        .updateListing(id: listingId)
+        .status(ListingStatus.RESERVED)
+        .execute();
+
+    await _connector
+        .createListingHistory(
+          listingId: listingId,
+          changedById: userId,
+          fieldName: 'status',
+        )
+        .oldValue('AVAILABLE')
+        .newValue('RESERVED')
+        .execute();
+
+    final idx = listings.indexWhere((l) => l.id == listingId);
+    if (idx >= 0) {
+      listings[idx] = listings[idx].copyWith(sold: false, reserved: true);
+    }
+  }
+
+  Future<void> markAvailable(String listingId) async {
+    final userId = await _requireCurrentUserId();
+    await _connector
+        .updateListing(id: listingId)
+        .status(ListingStatus.AVAILABLE)
+        .execute();
+
+    await _connector
+        .createListingHistory(
+          listingId: listingId,
+          changedById: userId,
+          fieldName: 'status',
+        )
+        .oldValue('RESERVED')
+        .newValue('AVAILABLE')
+        .execute();
+
+    final idx = listings.indexWhere((l) => l.id == listingId);
+    if (idx >= 0) {
+      listings[idx] = listings[idx].copyWith(sold: false, reserved: false);
     }
   }
 
@@ -309,20 +372,20 @@ class MarketplaceRepository {
   }
 
   Future<String> _compressAndUploadImage({
-  required String listingId,
-  required String localPath,
-  required int index,
-}) async {
-  final file = File(localPath);
-  final compressedBytes = await FlutterImageCompress.compressWithFile(
-    file.absolute.path,
-    quality: 65,
-    minWidth: 800,
-    minHeight: 800,
-  );
-  final bytes = compressedBytes ?? await file.readAsBytes();
-  return 'data:image/jpeg;base64,${base64Encode(bytes)}';
-}
+    required String listingId,
+    required String localPath,
+    required int index,
+  }) async {
+    final file = File(localPath);
+    final compressedBytes = await FlutterImageCompress.compressWithFile(
+      file.absolute.path,
+      quality: 65,
+      minWidth: 800,
+      minHeight: 800,
+    );
+    final bytes = compressedBytes ?? await file.readAsBytes();
+    return 'data:image/jpeg;base64,${base64Encode(bytes)}';
+  }
 
   Future<void> _recordHistoryDiff({
     required String listingId,
@@ -337,8 +400,7 @@ class MarketplaceRepository {
         'price': (previous.price.toString(), updated.price.toString()),
       if (previous.sport != updated.sport)
         'uniformType': (previous.sport, updated.sport),
-      if (previous.size != updated.size)
-        'size': (previous.size, updated.size),
+      if (previous.size != updated.size) 'size': (previous.size, updated.size),
       if (previous.condition != updated.condition)
         'condition': (previous.condition, updated.condition),
       if (previous.description != updated.description)
@@ -369,7 +431,10 @@ class MarketplaceRepository {
     EnumValue<UniformType> fallbackEnum,
   ) {
     final text = rawDescription ?? '';
-    final match = RegExp(r'^\[([^\]]+)\]\s*(.*)$', dotAll: true).firstMatch(text);
+    final match = RegExp(
+      r'^\[([^\]]+)\]\s*(.*)$',
+      dotAll: true,
+    ).firstMatch(text);
     if (match != null) {
       return (match.group(1)!, match.group(2)!);
     }
@@ -397,15 +462,16 @@ class MarketplaceRepository {
     _ => UniformType.OTHER,
   };
 
-  String _sportFromEnum(EnumValue<UniformType> value) => switch (value.stringValue) {
-    'TEAM_SPORTS' => 'Basketball',
-    'SWIMMING' => 'Swimming',
-    'ARNIS' => 'Arnis',
-    'MARTIAL_ARTS' => 'Martial Arts',
-    'DANCE' => 'Dance',
-    'REGULAR_PATHFIT' => 'Regular PathFit',
-    _ => 'Other',
-  };
+  String _sportFromEnum(EnumValue<UniformType> value) =>
+      switch (value.stringValue) {
+        'TEAM_SPORTS' => 'Basketball',
+        'SWIMMING' => 'Swimming',
+        'ARNIS' => 'Arnis',
+        'MARTIAL_ARTS' => 'Martial Arts',
+        'DANCE' => 'Dance',
+        'REGULAR_PATHFIT' => 'Regular PathFit',
+        _ => 'Other',
+      };
 
   UniformSizeType _sizeToEnum(String size) => switch (size) {
     'XS' => UniformSizeType.XS,
@@ -418,16 +484,17 @@ class MarketplaceRepository {
     _ => UniformSizeType.M,
   };
 
-  String _sizeFromEnum(EnumValue<UniformSizeType> value) => switch (value.stringValue) {
-    'XS' => 'XS',
-    'S' => 'S',
-    'M' => 'M',
-    'L' => 'L',
-    'XL' => 'XL',
-    'SIZE_2XL' => '2XL',
-    'SIZE_3XL' => '3XL',
-    _ => 'M',
-  };
+  String _sizeFromEnum(EnumValue<UniformSizeType> value) =>
+      switch (value.stringValue) {
+        'XS' => 'XS',
+        'S' => 'S',
+        'M' => 'M',
+        'L' => 'L',
+        'XL' => 'XL',
+        'SIZE_2XL' => '2XL',
+        'SIZE_3XL' => '3XL',
+        _ => 'M',
+      };
 
   UniformSetType _setTypeToEnum(String included) => switch (included) {
     'Complete set' => UniformSetType.COMPLETE_SET,
@@ -436,15 +503,17 @@ class MarketplaceRepository {
     _ => UniformSetType.COMPLETE_SET,
   };
 
-  String _setTypeFromEnum(EnumValue<UniformSetType> value) => switch (value.stringValue) {
-    'COMPLETE_SET' => 'Complete set',
-    'TOP_ONLY' => 'Top only',
-    'BOTTOM_ONLY' => 'Bottom only',
-    _ => 'Complete set',
-  };
+  String _setTypeFromEnum(EnumValue<UniformSetType> value) =>
+      switch (value.stringValue) {
+        'COMPLETE_SET' => 'Complete set',
+        'TOP_ONLY' => 'Top only',
+        'BOTTOM_ONLY' => 'Bottom only',
+        _ => 'Complete set',
+      };
 
-  OwnerGenderType _genderToEnum(String wornBy) =>
-      wornBy == 'Female' ? OwnerGenderType.WOMAN_OWNED : OwnerGenderType.MAN_OWNED;
+  OwnerGenderType _genderToEnum(String wornBy) => wornBy == 'Female'
+      ? OwnerGenderType.WOMAN_OWNED
+      : OwnerGenderType.MAN_OWNED;
 
   String _genderFromEnum(EnumValue<OwnerGenderType> value) =>
       value.stringValue == 'WOMAN_OWNED' ? 'Female' : 'Male';
@@ -457,11 +526,12 @@ class MarketplaceRepository {
     _ => ItemConditionType.GENTLY_USED,
   };
 
-  String _conditionFromEnum(EnumValue<ItemConditionType> value) => switch (value.stringValue) {
-    'BRAND_NEW' => 'Brand new',
-    'LIKE_NEW' => 'Like new',
-    'GENTLY_USED' => 'Good',
-    'USED_WITH_FLAWS' => 'Well-used',
-    _ => 'Good',
-  };
+  String _conditionFromEnum(EnumValue<ItemConditionType> value) =>
+      switch (value.stringValue) {
+        'BRAND_NEW' => 'Brand new',
+        'LIKE_NEW' => 'Like new',
+        'GENTLY_USED' => 'Good',
+        'USED_WITH_FLAWS' => 'Well-used',
+        _ => 'Good',
+      };
 }

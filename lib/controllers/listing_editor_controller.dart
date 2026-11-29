@@ -88,6 +88,7 @@ class ListingEditorController extends ChangeNotifier {
     images: List.unmodifiable(images),
     owned: true,
     sold: _initial?.sold ?? false,
+    reserved: _initial?.reserved ?? false,
   );
   static String? validatePrice(String? value) {
     final amount = int.tryParse(value ?? '');

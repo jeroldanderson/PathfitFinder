@@ -29,15 +29,29 @@ class ListingDetailsScreen extends StatefulWidget {
 
 class _ListingDetailsScreenState extends State<ListingDetailsScreen> {
   int _photo = 0;
+  String? _listingActionInProgress;
+
+  Future<void> _runListingAction(
+    String listingId,
+    String action,
+    Future<void> Function() run,
+  ) async {
+    if (widget.market.loading || _listingActionInProgress != null) return;
+    final actionKey = '$listingId:$action';
+    setState(() => _listingActionInProgress = actionKey);
+    try {
+      await run();
+    } finally {
+      if (mounted) setState(() => _listingActionInProgress = null);
+    }
+  }
 
   void _openFullScreenGallery(List<String> images, int initialIndex) {
     Navigator.push(
       context,
       MaterialPageRoute<void>(
-        builder: (_) => _FullScreenPhotoViewer(
-          images: images,
-          initialIndex: initialIndex,
-        ),
+        builder: (_) =>
+            _FullScreenPhotoViewer(images: images, initialIndex: initialIndex),
       ),
     );
   }
@@ -114,6 +128,13 @@ class _ListingDetailsScreenState extends State<ListingDetailsScreen> {
       showNotice(context, 'You cannot start a conversation with yourself.');
       return;
     }
+    if (listing.reserved) {
+      showNotice(
+        context,
+        'This listing is reserved. New conversations are not available.',
+      );
+      return;
+    }
 
     final user = FirebaseAuth.instance.currentUser;
     if (user == null) {
@@ -146,10 +167,7 @@ class _ListingDetailsScreenState extends State<ListingDetailsScreen> {
       Navigator.push(
         context,
         MaterialPageRoute<void>(
-          builder: (_) => ChatScreen(
-            listing: listing,
-            controller: widget.chat,
-          ),
+          builder: (_) => ChatScreen(listing: listing, controller: widget.chat),
         ),
       );
     } catch (_) {
@@ -176,7 +194,7 @@ class _ListingDetailsScreenState extends State<ListingDetailsScreen> {
 
       return Scaffold(
         appBar: AppBar(
-          title: const Text('The uniform edit'),
+          title: const Text('Listing details'),
           actions: [
             IconButton(
               tooltip: 'Copy listing details',
@@ -304,7 +322,11 @@ class _ListingDetailsScreenState extends State<ListingDetailsScreen> {
                         borderRadius: BorderRadius.circular(20),
                       ),
                       child: Text(
-                        '${listing.sold ? 'Sold' : listing.condition} · ${listing.included}',
+                        '${listing.sold
+                            ? 'Sold'
+                            : listing.reserved
+                            ? 'Reserved'
+                            : listing.condition} · ${listing.included}',
                         style: const TextStyle(fontSize: 9),
                       ),
                     ),
@@ -377,36 +399,79 @@ class _ListingDetailsScreenState extends State<ListingDetailsScreen> {
                     textAlign: TextAlign.center,
                   )
                 : isOwner
-                ? Row(
+                ? Column(
+                    mainAxisSize: MainAxisSize.min,
                     children: [
-                      Expanded(
-                        child: OutlinedButton(
-                          onPressed: widget.market.loading
-                              ? null
-                              : () => Navigator.push(
-                                  context,
-                                  MaterialPageRoute<void>(
-                                    builder: (_) => SellScreen(
-                                      market: widget.market,
-                                      existing: listing,
+                      Row(
+                        children: [
+                          Expanded(
+                            child: OutlinedButton(
+                              style: OutlinedButton.styleFrom(
+                                minimumSize: const Size(0, 44),
+                              ),
+                              onPressed: widget.market.loading
+                                  ? null
+                                  : () => Navigator.push(
+                                      context,
+                                      MaterialPageRoute<void>(
+                                        builder: (_) => SellScreen(
+                                          market: widget.market,
+                                          existing: listing,
+                                        ),
+                                      ),
                                     ),
-                                  ),
-                                ),
-                          child: const Text('Edit Listing'),
-                        ),
+                              child: const Text('Edit Listing'),
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: PrimaryButton(
+                              listing.reserved
+                                  ? 'Make Available'
+                                  : 'Mark as Reserved',
+                              loading:
+                                  _listingActionInProgress ==
+                                  '${listing.id}:reservation',
+                              minimumHeight: 44,
+                              textStyle: const TextStyle(
+                                fontFamily: 'Inter',
+                                fontSize: 14,
+                                fontWeight: FontWeight.w600,
+                              ),
+                              onPressed: widget.market.loading
+                                  ? null
+                                  : () => _runListingAction(
+                                      listing.id,
+                                      'reservation',
+                                      () => listing.reserved
+                                          ? widget.market.markAvailable(
+                                              listing.id,
+                                            )
+                                          : widget.market.markReserved(
+                                              listing.id,
+                                            ),
+                                    ),
+                            ),
+                          ),
+                        ],
                       ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: PrimaryButton(
-                          'Mark as Sold',
-                          loading: widget.market.loading,
-                          onPressed: () async {
-                            await widget.market.markSold(listing.id);
-                            if (context.mounted) {
-                              showNotice(context, 'Marked as sold.');
-                            }
-                          },
-                        ),
+                      const SizedBox(height: 8),
+                      PrimaryButton(
+                        'Mark as Sold',
+                        loading:
+                            _listingActionInProgress == '${listing.id}:sold',
+                        onPressed: widget.market.loading
+                            ? null
+                            : () => _runListingAction(
+                                listing.id,
+                                'sold',
+                                () async {
+                                  await widget.market.markSold(listing.id);
+                                  if (context.mounted) {
+                                    showNotice(context, 'Marked as sold.');
+                                  }
+                                },
+                              ),
                       ),
                     ],
                   )

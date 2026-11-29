@@ -42,6 +42,7 @@ class Listing {
     this.sellerVerified = false,
     this.owned = false,
     this.sold = false,
+    this.reserved = false,
     this.deleted = false,
   });
   final String id,
@@ -58,7 +59,7 @@ class Listing {
   final String? sellerAvatarUrl;
   final int price;
   final List<String> images;
-  final bool sellerVerified, owned, sold, deleted;
+  final bool sellerVerified, owned, sold, reserved, deleted;
 
   Listing copyWith({
     String? title,
@@ -76,6 +77,7 @@ class Listing {
     bool? sellerVerified,
     List<String>? images,
     bool? sold,
+    bool? reserved,
     bool? deleted,
   }) => Listing(
     id: id,
@@ -95,6 +97,7 @@ class Listing {
     images: images ?? this.images,
     owned: owned,
     sold: sold ?? this.sold,
+    reserved: reserved ?? this.reserved,
     deleted: deleted ?? this.deleted,
   );
 }
@@ -112,6 +115,7 @@ class ListingFilter {
   final String sport, wornBy, size, number, condition, included, sort;
   bool matches(Listing l) =>
       !l.sold &&
+      !l.reserved &&
       (sport == 'All sports' || l.sport == sport) &&
       (wornBy == 'Any' || l.wornBy == wornBy) &&
       (size == 'Any' || l.size == size) &&

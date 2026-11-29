@@ -51,16 +51,24 @@ class PrimaryButton extends StatelessWidget {
     this.loading = false,
     this.icon,
     this.trailing,
+    this.minimumHeight = 52,
+    this.textStyle,
   });
   final String label;
   final VoidCallback? onPressed;
   final bool loading;
   final Widget? icon;
   final Widget? trailing;
+  final double minimumHeight;
+  final TextStyle? textStyle;
   @override
   Widget build(BuildContext context) => SizedBox(
     width: double.infinity,
     child: FilledButton(
+      style: FilledButton.styleFrom(
+        minimumSize: Size(0, minimumHeight),
+        textStyle: textStyle,
+      ),
       onPressed: loading ? null : onPressed,
       child: loading
           ? const SizedBox(

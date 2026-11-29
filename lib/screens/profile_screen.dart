@@ -27,7 +27,7 @@ class ProfileScreen extends StatefulWidget {
 
 class _ProfileScreenState extends State<ProfileScreen> {
   final _media = MediaService();
-  bool _sold = false;
+  String _listingStatus = 'active';
   bool _uploadingAvatar = false;
   String? _userId;
   String? _fullName;
@@ -40,6 +40,23 @@ class _ProfileScreenState extends State<ProfileScreen> {
   void initState() {
     super.initState();
     _loadProfile();
+  }
+
+  String? _listingActionInProgress;
+
+  Future<void> _runListingAction(
+    String listingId,
+    String action,
+    Future<void> Function() run,
+  ) async {
+    if (widget.market.loading || _listingActionInProgress != null) return;
+    final actionKey = '$listingId:$action';
+    setState(() => _listingActionInProgress = actionKey);
+    try {
+      await run();
+    } finally {
+      if (mounted) setState(() => _listingActionInProgress = null);
+    }
   }
 
   Future<void> _confirmDelete(String listingId) async {
@@ -57,10 +74,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
           ),
           TextButton(
             onPressed: () => Navigator.pop(ctx, true),
-            child: const Text(
-              'Delete',
-              style: TextStyle(color: Colors.red),
-            ),
+            child: const Text('Delete', style: TextStyle(color: Colors.red)),
           ),
         ],
       ),
@@ -74,7 +88,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
   }
 
   Future<void> _loadProfile() async {
-    final email = FirebaseAuth.instance.currentUser?.email?.trim().toLowerCase();
+    final email = FirebaseAuth.instance.currentUser?.email
+        ?.trim()
+        .toLowerCase();
     if (email == null || email.isEmpty) return;
     try {
       final res = await ExampleConnector.instance
@@ -136,9 +152,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
             const SizedBox(height: 6),
             TextField(
               controller: nameCtrl,
-              decoration: const InputDecoration(
-                hintText: 'Your display name',
-              ),
+              decoration: const InputDecoration(hintText: 'Your display name'),
             ),
             const SizedBox(height: 14),
             const Text(
@@ -303,8 +317,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
             isVerified
                 ? Icons.verified_outlined
                 : isRejected
-                    ? Icons.cancel_outlined
-                    : Icons.hourglass_top_rounded,
+                ? Icons.cancel_outlined
+                : Icons.hourglass_top_rounded,
             size: 14,
             color: isRejected ? Colors.red : ink,
           ),
@@ -314,8 +328,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
               isVerified
                   ? 'Verified Thomasian'
                   : isRejected
-                      ? 'Verification Rejected'
-                      : 'Verification Pending — UST ID under review',
+                  ? 'Verification Rejected'
+                  : 'Verification Pending — UST ID under review',
               style: TextStyle(
                 fontSize: 11,
                 fontWeight: FontWeight.w600,
@@ -331,7 +345,16 @@ class _ProfileScreenState extends State<ProfileScreen> {
   @override
   Widget build(BuildContext context) {
     final all = widget.market.all.where((l) => l.owned).toList();
-    final listings = all.where((l) => l.sold == _sold).toList();
+    final listings = all.where((l) {
+      switch (_listingStatus) {
+        case 'reserved':
+          return l.reserved;
+        case 'sold':
+          return l.sold;
+        default:
+          return !l.sold && !l.reserved;
+      }
+    }).toList();
 
     final currentUser = FirebaseAuth.instance.currentUser;
     final email = currentUser?.email?.trim().toLowerCase() ?? '';
@@ -339,8 +362,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
         currentUser != null &&
         (_role == 'ADMIN' || kAdminEmails.contains(email));
 
-    final displayName =
-        (_fullName != null && _fullName!.trim().isNotEmpty)
+    final displayName = (_fullName != null && _fullName!.trim().isNotEmpty)
         ? _fullName!
         : (currentUser?.displayName != null &&
               currentUser!.displayName!.trim().isNotEmpty)
@@ -472,34 +494,36 @@ class _ProfileScreenState extends State<ProfileScreen> {
             style: TextStyle(fontSize: 11, color: muted),
           ),
           const SizedBox(height: 12),
-          Row(
-            children: [false, true]
-                .map(
-                  (sold) => Expanded(
-                    child: Padding(
-                      padding: EdgeInsets.only(right: sold ? 0 : 12),
-                      child: ChoiceChip(
-                        showCheckmark: false,
-                        selected: _sold == sold,
-                        label: Center(
-                          child: Text(
-                            '${sold ? 'Sold' : 'Active'} · ${all.where((l) => l.sold == sold).length}',
-                          ),
-                        ),
-                        selectedColor: ink,
-                        backgroundColor: surface,
-                        side: BorderSide.none,
-                        labelStyle: TextStyle(
-                          fontSize: 12,
-                          color: _sold == sold ? Colors.white : ink,
-                        ),
-                        shape: const StadiumBorder(),
-                        onSelected: (_) => setState(() => _sold = sold),
-                      ),
+          SizedBox(
+            width: double.infinity,
+            child: Wrap(
+              alignment: WrapAlignment.center,
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final status in const ['active', 'reserved', 'sold'])
+                  ChoiceChip(
+                    showCheckmark: false,
+                    selected: _listingStatus == status,
+                    label: Text(
+                      '${status[0].toUpperCase()}${status.substring(1)} · ${all.where((l) {
+                        if (status == 'reserved') return l.reserved;
+                        if (status == 'sold') return l.sold;
+                        return !l.sold && !l.reserved;
+                      }).length}',
                     ),
+                    selectedColor: ink,
+                    backgroundColor: surface,
+                    side: BorderSide.none,
+                    labelStyle: TextStyle(
+                      fontSize: 12,
+                      color: _listingStatus == status ? Colors.white : ink,
+                    ),
+                    shape: const StadiumBorder(),
+                    onSelected: (_) => setState(() => _listingStatus = status),
                   ),
-                )
-                .toList(),
+              ],
+            ),
           ),
           const SizedBox(height: 16),
           if (listings.isEmpty)
@@ -606,27 +630,57 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                 borderRadius: BorderRadius.circular(12),
                               ),
                             ),
-                            onPressed: () => Navigator.push(
-                              context,
-                              MaterialPageRoute<void>(
-                                builder: (_) => SellScreen(
-                                  market: widget.market,
-                                  existing: l,
-                                ),
-                              ),
-                            ),
+                            onPressed: widget.market.loading
+                                ? null
+                                : () => Navigator.push(
+                                    context,
+                                    MaterialPageRoute<void>(
+                                      builder: (_) => SellScreen(
+                                        market: widget.market,
+                                        existing: l,
+                                      ),
+                                    ),
+                                  ),
                             child: const Text('Edit'),
                           ),
                         ),
                         const SizedBox(width: 12),
                         Expanded(
                           child: PrimaryButton(
-                            'Mark as Sold',
-                            loading: widget.market.loading,
-                            onPressed: () => widget.market.markSold(l.id),
+                            l.reserved ? 'Make Available' : 'Mark Reserved',
+                            loading:
+                                _listingActionInProgress ==
+                                '${l.id}:reservation',
+                            minimumHeight: 44,
+                            textStyle: const TextStyle(
+                              fontFamily: 'Inter',
+                              fontSize: 14,
+                              fontWeight: FontWeight.w600,
+                            ),
+                            onPressed: widget.market.loading
+                                ? null
+                                : () => _runListingAction(
+                                    l.id,
+                                    'reservation',
+                                    () => l.reserved
+                                        ? widget.market.markAvailable(l.id)
+                                        : widget.market.markReserved(l.id),
+                                  ),
                           ),
                         ),
                       ],
+                    ),
+                    const SizedBox(height: 8),
+                    PrimaryButton(
+                      'Mark as Sold',
+                      loading: _listingActionInProgress == '${l.id}:sold',
+                      onPressed: widget.market.loading
+                          ? null
+                          : () => _runListingAction(
+                              l.id,
+                              'sold',
+                              () => widget.market.markSold(l.id),
+                            ),
                     ),
                   ],
                 ],

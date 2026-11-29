@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 
 import '../models/chat_message.dart';
+import '../models/listing.dart';
 import '../services/chat_repository.dart';
 import '../services/media_service.dart';
 
@@ -26,6 +27,9 @@ class ChatController extends ChangeNotifier {
   String otherPartyName(String threadId) =>
       _repository.otherPartyName(threadId);
 
+  Listing? listingForThread(String listingId, {String? conversationId}) =>
+      _repository.listingForThread(listingId, conversationId: conversationId);
+
   Future<void> loadInbox() async {
     loading = true;
     notifyListeners();
@@ -38,6 +42,9 @@ class ChatController extends ChangeNotifier {
   }
 
   Future<void> openThread(String listingId, {String? conversationId}) async {
+    if (conversationId != null) {
+      await _repository.fetchConversations();
+    }
     await _repository.loadThread(listingId, conversationId: conversationId);
     if (!_disposed) notifyListeners();
 
@@ -45,6 +52,9 @@ class ChatController extends ChangeNotifier {
     _pollTimer = Timer.periodic(const Duration(seconds: 4), (_) async {
       if (_disposed) return;
       try {
+        if (conversationId != null) {
+          await _repository.fetchConversations();
+        }
         await _repository.loadThread(listingId, conversationId: conversationId);
         if (!_disposed) notifyListeners();
       } catch (_) {}

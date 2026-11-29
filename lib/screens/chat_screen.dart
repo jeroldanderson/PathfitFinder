@@ -42,6 +42,13 @@ class _ChatScreenState extends State<ChatScreen> {
 
   Future<void> _send() async {
     if (widget.listing.deleted) return;
+    if (widget.listing.reserved && widget.conversationId == null) {
+      showNotice(
+        context,
+        'This listing is reserved. New conversations are not available.',
+      );
+      return;
+    }
     final content = _text.text.trim();
     if (content.isEmpty) return;
     _text.clear();
@@ -72,6 +79,12 @@ class _ChatScreenState extends State<ChatScreen> {
     listenable: widget.controller,
     builder: (context, _) {
       final threadId = widget.conversationId ?? widget.listing.id;
+      final listing =
+          widget.controller.listingForThread(
+            widget.listing.id,
+            conversationId: widget.conversationId,
+          ) ??
+          widget.listing;
       final messages = widget.controller.messages(threadId);
       final peerName = widget.controller.otherPartyName(threadId);
       return Scaffold(
@@ -154,7 +167,7 @@ class _ChatScreenState extends State<ChatScreen> {
                   child: Row(
                     children: [
                       Photo(
-                        widget.listing.images.first,
+                        listing.images.first,
                         width: 62,
                         height: 61,
                         radius: 8,
@@ -165,7 +178,7 @@ class _ChatScreenState extends State<ChatScreen> {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              widget.listing.title,
+                              listing.title,
                               style: const TextStyle(
                                 fontSize: 13,
                                 fontWeight: FontWeight.w600,
@@ -173,21 +186,23 @@ class _ChatScreenState extends State<ChatScreen> {
                             ),
                             const SizedBox(height: 4),
                             Text(
-                              '₱${widget.listing.price}   ·   ${widget.listing.size} · ${widget.listing.condition}',
+                              '₱${listing.price}   ·   ${listing.size} · ${listing.condition}',
                               style: const TextStyle(fontSize: 12),
                             ),
                             Text(
-                              widget.listing.deleted
+                              listing.deleted
                                   ? 'Deleted'
-                                  : widget.listing.sold
+                                  : listing.sold
                                   ? 'Sold'
+                                  : listing.reserved
+                                  ? 'Reserved'
                                   : 'Available',
                               style: TextStyle(
                                 fontSize: 10,
-                                color: widget.listing.deleted
+                                color: listing.deleted
                                     ? Colors.red.shade700
                                     : muted,
-                                fontWeight: widget.listing.deleted
+                                fontWeight: listing.deleted
                                     ? FontWeight.w600
                                     : FontWeight.w400,
                               ),
@@ -324,6 +339,9 @@ class _ChatScreenState extends State<ChatScreen> {
                       IconButton(
                         tooltip: 'Attach photo',
                         onPressed: widget.controller.picking
+                            ? null
+                            : widget.listing.reserved &&
+                                  widget.conversationId == null
                             ? null
                             : () async {
                                 final error = await widget.controller.attach(

@@ -49,6 +49,16 @@ class ChatRepository {
   String otherPartyName(String threadId) =>
       _otherPartyNameByThread[threadId] ?? 'Thomasian Seller';
 
+  Listing? listingForThread(String listingId, {String? conversationId}) {
+    for (final conversation in conversations) {
+      if (conversation.id == conversationId ||
+          conversation.listing.id == listingId) {
+        return conversation.listing;
+      }
+    }
+    return null;
+  }
+
   /// Loads all conversations for the signed-in user sorted by lastMessageAt.
   Future<List<ConversationSummary>> fetchConversations() async {
     final userId = await _getCurrentUserId();
@@ -83,6 +93,7 @@ class ChatRepository {
         sellerVerified: row.seller.verificationStatus.stringValue == 'VERIFIED',
         owned: !isBuyer,
         sold: row.listing.status.stringValue == 'SOLD',
+        reserved: row.listing.status.stringValue == 'RESERVED',
         deleted: row.listing.deletedAt != null,
       );
 
@@ -175,6 +186,11 @@ class ChatRepository {
       final match = listingsRes.data.listings.where((l) => l.id == listingId);
       if (match.isEmpty) {
         throw StateError('Listing not found.');
+      }
+      if (match.first.status.stringValue == 'RESERVED') {
+        throw StateError(
+          'This listing is reserved. New conversations are not available.',
+        );
       }
       final sellerId = match.first.seller.id;
       if (userId == sellerId) {
