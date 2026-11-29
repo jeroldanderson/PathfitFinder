@@ -1,19 +1,23 @@
 import 'package:flutter/material.dart';
 
 import '../controllers/chat_controller.dart';
+import '../controllers/marketplace_controller.dart';
 import '../models/listing.dart';
 import '../theme.dart';
 import '../widgets/shared.dart';
+import 'listing_details_screen.dart';
 
 class ChatScreen extends StatefulWidget {
   const ChatScreen({
     super.key,
     required this.listing,
     required this.controller,
+    required this.market,
     this.conversationId,
   });
   final Listing listing;
   final ChatController controller;
+  final MarketplaceController market;
   final String? conversationId;
   @override
   State<ChatScreen> createState() => _ChatScreenState();
@@ -88,10 +92,12 @@ class _ChatScreenState extends State<ChatScreen> {
       final messages = widget.controller.messages(threadId);
       final peerName = widget.controller.otherPartyName(threadId);
       final peerAvatarUrl =
-        widget.controller.otherPartyAvatar(threadId) ??
-        (!listing.owned ? listing.sellerAvatarUrl : null);      
+          widget.controller.otherPartyAvatar(threadId) ??
+          (!listing.owned ? listing.sellerAvatarUrl : null);
       final hasPeerAvatar =
-        peerAvatarUrl != null && peerAvatarUrl.trim().isNotEmpty;
+          peerAvatarUrl != null && peerAvatarUrl.trim().isNotEmpty;
+      final canOpenListing =
+          !listing.deleted && !listing.sold && !listing.reserved;
       return Scaffold(
         appBar: AppBar(
           centerTitle: false,
@@ -166,59 +172,85 @@ class _ChatScreenState extends State<ChatScreen> {
             children: [
               Padding(
                 padding: const EdgeInsets.fromLTRB(24, 12, 24, 0),
-                child: Container(
-                  padding: const EdgeInsets.all(10),
-                  decoration: BoxDecoration(
-                    color: surface,
-                    borderRadius: BorderRadius.circular(13),
-                  ),
-                  child: Row(
-                    children: [
-                      Photo(
-                        listing.images.first,
-                        width: 62,
-                        height: 61,
-                        radius: 8,
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              listing.title,
-                              style: const TextStyle(
-                                fontSize: 13,
-                                fontWeight: FontWeight.w600,
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(13),
+                  onTap: !canOpenListing
+                      ? null
+                      : () {
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute<void>(
+                              builder: (_) => ListingDetailsScreen(
+                                id: listing.id,
+                                market: widget.market,
+                                chat: widget.controller,
                               ),
                             ),
-                            const SizedBox(height: 4),
-                            Text(
-                              '₱${listing.price}   ·   ${listing.size} · ${listing.condition}',
-                              style: const TextStyle(fontSize: 12),
-                            ),
-                            Text(
-                              listing.deleted
-                                  ? 'Deleted'
-                                  : listing.sold
-                                  ? 'Sold'
-                                  : listing.reserved
-                                  ? 'Reserved'
-                                  : 'Available',
-                              style: TextStyle(
-                                fontSize: 10,
-                                color: listing.deleted
-                                    ? Colors.red.shade700
-                                    : muted,
-                                fontWeight: listing.deleted
-                                    ? FontWeight.w600
-                                    : FontWeight.w400,
-                              ),
-                            ),
-                          ],
+                          );
+                        },
+                  child: Container(
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: surface,
+                      borderRadius: BorderRadius.circular(13),
+                    ),
+                    child: Row(
+                      children: [
+                        Photo(
+                          listing.images.first,
+                          width: 62,
+                          height: 61,
+                          radius: 8,
                         ),
-                      ),
-                    ],
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                listing.title,
+                                style: const TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                '₱${listing.price}   ·   ${listing.size} · ${listing.condition}',
+                                style: const TextStyle(fontSize: 12),
+                              ),
+                              Text(
+                                listing.deleted
+                                    ? 'Deleted'
+                                    : listing.sold
+                                    ? 'Sold'
+                                    : listing.reserved
+                                    ? 'Reserved'
+                                    : 'Available',
+                                style: TextStyle(
+                                  fontSize: 10,
+                                  color: listing.deleted
+                                      ? Colors.red.shade700
+                                      : muted,
+                                  fontWeight: listing.deleted
+                                      ? FontWeight.w600
+                                      : FontWeight.w400,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        if (canOpenListing) ...[
+                          const SizedBox(width: 8),
+                          Icon(
+                            Icons.chevron_right,
+                            size: 20,
+                            color: Theme.of(context).colorScheme.onSurface
+                                .withValues(alpha: 0.55),
+                          ),
+                        ],
+                      ],
+                    ),
                   ),
                 ),
               ),

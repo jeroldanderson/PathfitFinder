@@ -572,6 +572,7 @@ class _MarketplaceScreenState extends State<MarketplaceScreen> {
                         builder: (_) => ChatScreen(
                           listing: conv.listing,
                           controller: _chat,
+                          market: _market,
                           conversationId: conv.id,
                         ),
                       ),

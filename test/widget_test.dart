@@ -282,6 +282,7 @@ void main() {
           'chat': ChatScreen(
             listing: market.find('basketball')!,
             controller: chat,
+            market: market,
           ),
           'profile': Scaffold(
             body: SafeArea(

@@ -167,7 +167,11 @@ class _ListingDetailsScreenState extends State<ListingDetailsScreen> {
       Navigator.push(
         context,
         MaterialPageRoute<void>(
-          builder: (_) => ChatScreen(listing: listing, controller: widget.chat),
+          builder: (_) => ChatScreen(
+            listing: listing,
+            controller: widget.chat,
+            market: widget.market,
+          ),
         ),
       );
     } catch (_) {
