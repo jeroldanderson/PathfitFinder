@@ -377,18 +377,35 @@ class _ProfileScreenState extends State<ProfileScreen> {
         children: [
           Row(
             children: [
-              const Expanded(
-                child: Text(
-                  'My profile',
-                  style: TextStyle(fontSize: 24, fontWeight: FontWeight.w700),
-                ),
+              const Text(
+                'My profile',
+                style: TextStyle(fontSize: 24, fontWeight: FontWeight.w700),
               ),
               if (_userId != null)
-                TextButton.icon(
+                IconButton(
                   onPressed: () => _editProfileDetails(displayName),
-                  icon: const Icon(Icons.edit_outlined, size: 16),
-                  label: const Text('Edit profile'),
+                  icon: const Icon(Icons.edit_outlined, size: 20),
+                  tooltip: 'Edit profile',
+                  visualDensity: VisualDensity.compact,
                 ),
+              const Spacer(),
+              TextButton(
+                onPressed: () async {
+                  if (currentUser != null) {
+                    await FirebaseAuth.instance.signOut();
+                  }
+                  if (context.mounted) {
+                    Navigator.of(context).pushAndRemoveUntil(
+                      MaterialPageRoute<void>(
+                        builder: (_) =>
+                            AuthScreen(authService: FirebaseAuthService()),
+                      ),
+                      (route) => false,
+                    );
+                  }
+                },
+                child: Text(currentUser != null ? 'Log out' : 'Log in'),
+              ),
             ],
           ),
           const SizedBox(height: 26),
@@ -685,25 +702,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   ],
                 ],
               ),
-            ),
-          ),
-          TextButton(
-            onPressed: () async {
-              if (currentUser != null) {
-                await FirebaseAuth.instance.signOut();
-              }
-              if (context.mounted) {
-                Navigator.of(context).pushAndRemoveUntil(
-                  MaterialPageRoute<void>(
-                    builder: (_) =>
-                        AuthScreen(authService: FirebaseAuthService()),
-                  ),
-                  (route) => false,
-                );
-              }
-            },
-            child: Text(
-              currentUser != null ? 'Log out' : 'Back to sign up / log in',
             ),
           ),
         ],
