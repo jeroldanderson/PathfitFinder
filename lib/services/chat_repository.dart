@@ -7,6 +7,7 @@ import 'package:flutter_image_compress/flutter_image_compress.dart';
 import '../dataconnect_generated/generated.dart';
 import '../models/chat_message.dart';
 import '../models/listing.dart';
+import 'hidden_conversation_store.dart';
 import 'notification_service.dart';
 
 class ChatRepository {
@@ -14,14 +15,18 @@ class ChatRepository {
     ExampleConnector? connector,
     fb_auth.FirebaseAuth? auth,
     NotificationService? notifications,
+    HiddenConversationStore? hiddenConversationStore,
     this.lookupListing,
   }) : _connector = connector ?? ExampleConnector.instance,
        _auth = auth ?? fb_auth.FirebaseAuth.instance,
-       _notifications = notifications ?? NotificationService();
+       _notifications = notifications ?? NotificationService(),
+       _hiddenConversationStore =
+           hiddenConversationStore ?? HiddenConversationStore();
 
   final ExampleConnector _connector;
   final fb_auth.FirebaseAuth _auth;
   final NotificationService _notifications;
+  final HiddenConversationStore _hiddenConversationStore;
   final Listing? Function(String id)? lookupListing;
 
   final Map<String, List<ChatMessage>> _messagesByThread = {};
@@ -71,6 +76,8 @@ class ChatRepository {
     if (userId == null) return const [];
 
     final res = await _connector.getUserConversations(userId: userId).execute();
+    final hiddenConversationIds = await _hiddenConversationStore
+        .loadHiddenConversationIds();
 
     conversations.clear();
     _conversationIdByListing.clear();
@@ -128,6 +135,8 @@ class ChatRepository {
         _listingTitleByThread.putIfAbsent(listing.id, () => listing.title);
       }
 
+      if (hiddenConversationIds.contains(row.id)) continue;
+
       conversations.add(
         ConversationSummary(
           id: row.id,
@@ -141,6 +150,13 @@ class ChatRepository {
       );
     }
     return List.unmodifiable(conversations);
+  }
+
+  Future<void> hideConversation(String conversationId) async {
+    await _hiddenConversationStore.hideConversation(conversationId);
+    conversations.removeWhere(
+      (conversation) => conversation.id == conversationId,
+    );
   }
 
   /// Fetches messages for [listingId] and marks unread incoming messages as read.

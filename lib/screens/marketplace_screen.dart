@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 
 import '../controllers/chat_controller.dart';
@@ -32,6 +33,7 @@ class _MarketplaceScreenState extends State<MarketplaceScreen> {
   final _search = TextEditingController();
   Timer? _inboxPollTimer;
   int _tab = 0;
+  bool _isDeletingConversation = false;
 
   @override
   void initState() {
@@ -66,6 +68,43 @@ class _MarketplaceScreenState extends State<MarketplaceScreen> {
     context,
     MaterialPageRoute<void>(builder: (_) => SellScreen(market: _market)),
   );
+
+  Future<void> _confirmHideConversation(
+    String conversationId,
+    String otherPartyName,
+  ) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Hide conversation?'),
+        content: Text(
+          'Hide your conversation with $otherPartyName from your inbox? You can still message each other.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Hide', style: TextStyle(color: Colors.red)),
+          ),
+        ],
+      ),
+    );
+    if (confirmed == true && mounted) {
+      try {
+        await _chat.hideConversation(conversationId);
+        if (mounted) {
+          showNotice(context, 'Conversation hidden from your inbox.');
+        }
+      } on FirebaseException {
+        if (mounted) {
+          showNotice(context, 'Could not hide conversation. Try again.');
+        }
+      }
+    }
+  }
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
@@ -502,9 +541,29 @@ class _MarketplaceScreenState extends State<MarketplaceScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text(
-              'Campus conversations',
-              style: TextStyle(fontSize: 24, fontWeight: FontWeight.w700),
+            Row(
+              children: [
+                const Expanded(
+                  child: Text(
+                    'Campus conversations',
+                    style: TextStyle(fontSize: 24, fontWeight: FontWeight.w700),
+                  ),
+                ),
+                IconButton(
+                  key: const Key('toggle-conversation-delete-mode'),
+                  tooltip: _isDeletingConversation
+                      ? 'Done hiding'
+                      : 'Hide conversations',
+                  onPressed: () => setState(
+                    () => _isDeletingConversation = !_isDeletingConversation,
+                  ),
+                  icon: Icon(
+                    _isDeletingConversation
+                        ? Icons.close
+                        : Icons.delete_outline,
+                  ),
+                ),
+              ],
             ),
             const SizedBox(height: 8),
             const Text(
@@ -512,7 +571,18 @@ class _MarketplaceScreenState extends State<MarketplaceScreen> {
               style: TextStyle(fontSize: 12, color: muted),
             ),
             const SizedBox(height: 24),
-            if (_chat.conversations.isEmpty)
+            if (_chat.inboxError != null)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 40),
+                child: Center(
+                  child: Text(
+                    _chat.inboxError!,
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(color: muted),
+                  ),
+                ),
+              )
+            else if (_chat.conversations.isEmpty)
               const Padding(
                 padding: EdgeInsets.symmetric(vertical: 60),
                 child: Center(
@@ -564,7 +634,18 @@ class _MarketplaceScreenState extends State<MarketplaceScreen> {
                       color: conv.listing.deleted ? Colors.red.shade700 : muted,
                     ),
                   ),
-                  trailing: const Icon(Icons.chevron_right),
+                  trailing: _isDeletingConversation
+                      ? IconButton(
+                          key: Key('delete-conversation-${conv.id}'),
+                          tooltip: 'Hide conversation',
+                          color: Colors.red,
+                          onPressed: () => _confirmHideConversation(
+                            conv.id,
+                            conv.otherPartyName,
+                          ),
+                          icon: const Icon(Icons.close),
+                        )
+                      : const Icon(Icons.chevron_right),
                   onTap: () async {
                     await Navigator.push(
                       context,

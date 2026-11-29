@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/foundation.dart';
 
 import '../models/chat_message.dart';
@@ -18,6 +19,7 @@ class ChatController extends ChangeNotifier {
   bool _disposed = false;
   bool picking = false;
   bool loading = false;
+  String? inboxError;
 
   List<ConversationSummary> get conversations =>
       List.unmodifiable(_repository.conversations);
@@ -35,13 +37,23 @@ class ChatController extends ChangeNotifier {
 
   Future<void> loadInbox() async {
     loading = true;
+    inboxError = null;
     notifyListeners();
     try {
       await _repository.fetchConversations();
+    } on FirebaseException {
+      inboxError = 'Could not load conversations. Check your connection.';
+    } on FormatException {
+      inboxError = 'Could not read hidden conversation settings.';
     } finally {
       loading = false;
       if (!_disposed) notifyListeners();
     }
+  }
+
+  Future<void> hideConversation(String conversationId) async {
+    await _repository.hideConversation(conversationId);
+    if (!_disposed) notifyListeners();
   }
 
   Future<void> openThread(String listingId, {String? conversationId}) async {
