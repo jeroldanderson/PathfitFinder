@@ -8,6 +8,8 @@ part 'create_user.dart';
 
 part 'create_verification_submission.dart';
 
+part 'resubmit_verification.dart';
+
 part 'create_listing.dart';
 
 part 'create_listing_image.dart';
@@ -493,6 +495,11 @@ class ExampleConnector {
   
   CreateVerificationSubmissionVariablesBuilder createVerificationSubmission ({required String userId, required VerificationDocType documentType, required String documentUrl, }) {
     return CreateVerificationSubmissionVariablesBuilder(dataConnect, userId: userId,documentType: documentType,documentUrl: documentUrl,);
+  }
+  
+  
+  ResubmitVerificationVariablesBuilder resubmitVerification ({required String userId, required VerificationDocType documentType, required String documentUrl, }) {
+    return ResubmitVerificationVariablesBuilder(dataConnect, userId: userId,documentType: documentType,documentUrl: documentUrl,);
   }
   
   

@@ -54,47 +54,13 @@ class ReviewVerificationSubmissionUserUpdate {
 }
 
 @immutable
-class ReviewVerificationSubmissionVerificationSubmissionUpdate {
-  final String id;
-  ReviewVerificationSubmissionVerificationSubmissionUpdate.fromJson(dynamic json):
-  
-  id = nativeFromJson<String>(json['id']);
-  @override
-  bool operator ==(Object other) {
-    if(identical(this, other)) {
-      return true;
-    }
-    if(other.runtimeType != runtimeType) {
-      return false;
-    }
-
-    final ReviewVerificationSubmissionVerificationSubmissionUpdate otherTyped = other as ReviewVerificationSubmissionVerificationSubmissionUpdate;
-    return id == otherTyped.id;
-    
-  }
-  @override
-  int get hashCode => id.hashCode;
-  
-
-  Map<String, dynamic> toJson() {
-    Map<String, dynamic> json = {};
-    json['id'] = nativeToJson<String>(id);
-    return json;
-  }
-
-  ReviewVerificationSubmissionVerificationSubmissionUpdate({
-    required this.id,
-  });
-}
-
-@immutable
 class ReviewVerificationSubmissionData {
+  final int verificationSubmission_updateMany;
   final ReviewVerificationSubmissionUserUpdate? user_update;
-  final ReviewVerificationSubmissionVerificationSubmissionUpdate? verificationSubmission_update;
   ReviewVerificationSubmissionData.fromJson(dynamic json):
   
-  user_update = json['user_update'] == null ? null : ReviewVerificationSubmissionUserUpdate.fromJson(json['user_update']),
-  verificationSubmission_update = json['verificationSubmission_update'] == null ? null : ReviewVerificationSubmissionVerificationSubmissionUpdate.fromJson(json['verificationSubmission_update']);
+  verificationSubmission_updateMany = nativeFromJson<int>(json['verificationSubmission_updateMany']),
+  user_update = json['user_update'] == null ? null : ReviewVerificationSubmissionUserUpdate.fromJson(json['user_update']);
   @override
   bool operator ==(Object other) {
     if(identical(this, other)) {
@@ -105,28 +71,26 @@ class ReviewVerificationSubmissionData {
     }
 
     final ReviewVerificationSubmissionData otherTyped = other as ReviewVerificationSubmissionData;
-    return user_update == otherTyped.user_update && 
-    verificationSubmission_update == otherTyped.verificationSubmission_update;
+    return verificationSubmission_updateMany == otherTyped.verificationSubmission_updateMany && 
+    user_update == otherTyped.user_update;
     
   }
   @override
-  int get hashCode => Object.hashAll([user_update.hashCode, verificationSubmission_update.hashCode]);
+  int get hashCode => Object.hashAll([verificationSubmission_updateMany.hashCode, user_update.hashCode]);
   
 
   Map<String, dynamic> toJson() {
     Map<String, dynamic> json = {};
+    json['verificationSubmission_updateMany'] = nativeToJson<int>(verificationSubmission_updateMany);
     if (user_update != null) {
       json['user_update'] = user_update!.toJson();
-    }
-    if (verificationSubmission_update != null) {
-      json['verificationSubmission_update'] = verificationSubmission_update!.toJson();
     }
     return json;
   }
 
   ReviewVerificationSubmissionData({
+    required this.verificationSubmission_updateMany,
     this.user_update,
-    this.verificationSubmission_update,
   });
 }
 

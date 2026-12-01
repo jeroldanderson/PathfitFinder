@@ -8,6 +8,7 @@ import '../services/auth_service.dart';
 import '../services/media_service.dart';
 import '../theme.dart';
 import '../widgets/shared.dart';
+import '../widgets/verification_document_picker.dart';
 import 'email_verification_screen.dart';
 import 'marketplace_screen.dart';
 
@@ -31,10 +32,8 @@ class _AuthScreenState extends State<AuthScreen> {
   final _email = TextEditingController();
   final _password = TextEditingController();
   late final _controller = AuthController(service: widget.authService);
-  late final _media = widget.mediaService ?? MediaService();
   XFile? _document;
   String? _documentError;
-  bool _picking = false;
 
   @override
   void dispose() {
@@ -43,26 +42,6 @@ class _AuthScreenState extends State<AuthScreen> {
     _password.dispose();
     _controller.dispose();
     super.dispose();
-  }
-
-  Future<void> _pick(bool camera) async {
-    setState(() {
-      _picking = true;
-      _documentError = null;
-    });
-    try {
-      final image = await _media.pick(camera: camera);
-      if (mounted && image != null) setState(() => _document = image);
-    } catch (_) {
-      if (mounted) {
-        setState(
-          () => _documentError =
-              'Unable to open ${camera ? 'camera' : 'photos'}. Check permissions or try uploading an image.',
-        );
-      }
-    } finally {
-      if (mounted) setState(() => _picking = false);
-    }
   }
 
   Future<void> _submit() async {
@@ -243,78 +222,15 @@ class _AuthScreenState extends State<AuthScreen> {
                       style: TextStyle(fontSize: 12, color: muted),
                     ),
                     const SizedBox(height: 16),
-                    DashedPanel(
-                      child: Column(
-                        children: [
-                          if (_document != null) ...[
-                            Row(
-                              children: [
-                                Photo(_document!.path, width: 54, height: 54),
-                                const SizedBox(width: 10),
-                                Expanded(
-                                  child: Text(
-                                    _document!.name,
-                                    maxLines: 2,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(fontSize: 12),
-                                  ),
-                                ),
-                                IconButton(
-                                  tooltip: 'Remove document',
-                                  onPressed: () =>
-                                      setState(() => _document = null),
-                                  icon: const Icon(Icons.close, size: 18),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 8),
-                          ],
-                          Row(
-                            children: [
-                              Expanded(
-                                child: _uploadButton(
-                                  'Take photo',
-                                  '181d3.svg',
-                                  () => _pick(true),
-                                ),
-                              ),
-                              const SizedBox(width: 10),
-                              Expanded(
-                                child: _uploadButton(
-                                  'Upload image',
-                                  '961b6.svg',
-                                  () => _pick(false),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ],
-                      ),
-                    ),
-                    if (_documentError != null)
-                      Padding(
-                        padding: const EdgeInsets.only(top: 8),
-                        child: Text(
-                          _documentError!,
-                          style: TextStyle(
-                            color: Theme.of(context).colorScheme.error,
-                            fontSize: 12,
-                          ),
-                        ),
-                      ),
-                    const SizedBox(height: 12),
-                    const Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        DesignIcon('d447d.svg', size: 14),
-                        SizedBox(width: 6),
-                        Expanded(
-                          child: Text(
-                            'Private verification only. Never shown on your profile.',
-                            style: TextStyle(fontSize: 10, color: muted),
-                          ),
-                        ),
-                      ],
+                    VerificationDocumentPicker(
+                      document: _document,
+                      mediaService: widget.mediaService,
+                      error: _documentError,
+                      enabled: !_controller.loading,
+                      onChanged: (document) => setState(() {
+                        _document = document;
+                        _documentError = null;
+                      }),
                     ),
                     const SizedBox(height: 22),
                   ],
@@ -376,28 +292,4 @@ class _AuthScreenState extends State<AuthScreen> {
       ),
     ),
   );
-
-  Widget _uploadButton(String label, String icon, VoidCallback onTap) =>
-      Material(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(10),
-        child: InkWell(
-          onTap: _picking ? null : onTap,
-          borderRadius: BorderRadius.circular(10),
-          child: SizedBox(
-            height: 80,
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                DesignIcon(icon, size: 23),
-                const SizedBox(height: 10),
-                Text(
-                  _picking ? 'Opening…' : label,
-                  style: const TextStyle(fontSize: 12),
-                ),
-              ],
-            ),
-          ),
-        ),
-      );
 }

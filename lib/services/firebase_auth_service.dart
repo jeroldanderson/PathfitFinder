@@ -9,11 +9,9 @@ import '../models/auth_models.dart';
 import 'auth_service.dart';
 
 class FirebaseAuthService implements AuthService {
-  FirebaseAuthService({
-    fb_auth.FirebaseAuth? auth,
-    ExampleConnector? connector,
-  })  : _auth = auth ?? fb_auth.FirebaseAuth.instance,
-        _connector = connector ?? ExampleConnector.instance;
+  FirebaseAuthService({fb_auth.FirebaseAuth? auth, ExampleConnector? connector})
+    : _auth = auth ?? fb_auth.FirebaseAuth.instance,
+      _connector = connector ?? ExampleConnector.instance;
 
   final fb_auth.FirebaseAuth _auth;
   final ExampleConnector _connector;
@@ -43,10 +41,7 @@ class FirebaseAuthService implements AuthService {
 
       // 3. Create User record in Data Connect (status defaults to PENDING)
       final userResult = await _connector
-          .createUser(
-            email: normalizedEmail,
-            fullName: request.username.trim(),
-          )
+          .createUser(email: normalizedEmail, fullName: request.username.trim())
           .execute();
 
       final createdUserId = userResult.data.user_insert.id;
@@ -99,6 +94,28 @@ class FirebaseAuthService implements AuthService {
     } on fb_auth.FirebaseAuthException catch (e) {
       throw AuthFailure(_mapFirebaseAuthError(e));
     }
+  }
+
+  Future<void> resubmitVerification({
+    required String userId,
+    required VerificationDocType documentType,
+    required String localPath,
+  }) async {
+    final user = _auth.currentUser;
+    if (user == null || !user.emailVerified) {
+      throw const AuthFailure('Sign in with your verified UST email first.');
+    }
+    final document = await _encodeVerificationDocument(localPath: localPath);
+    if (document.length > 5000000) {
+      throw const AuthFailure('This image is too large. Try another photo.');
+    }
+    await _connector
+        .resubmitVerification(
+          userId: userId,
+          documentType: documentType,
+          documentUrl: document,
+        )
+        .execute();
   }
 
   Future<String> _encodeVerificationDocument({

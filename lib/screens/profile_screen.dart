@@ -12,6 +12,7 @@ import '../services/firebase_auth_service.dart';
 import '../services/media_service.dart';
 import '../theme.dart';
 import '../widgets/shared.dart';
+import '../widgets/verification_retry_dialog.dart';
 import 'admin_verification_screen.dart';
 import 'auth_screen.dart';
 import 'listing_details_screen.dart';
@@ -35,6 +36,25 @@ class _ProfileScreenState extends State<ProfileScreen> {
   String? _avatarUrl;
   String _verificationStatus = 'PENDING';
   String _role = 'STUDENT';
+  bool _openingVerification = false;
+
+  Future<void> _resubmitVerification() async {
+    final userId = _userId;
+    if (userId == null || _openingVerification) return;
+    setState(() => _openingVerification = true);
+    try {
+      final submitted = await showDialog<bool>(
+        context: context,
+        barrierDismissible: false,
+        builder: (_) => VerificationRetryDialog(userId: userId),
+      );
+      if (!mounted || submitted != true) return;
+      setState(() => _verificationStatus = 'PENDING');
+      showNotice(context, 'Document submitted for review.');
+    } finally {
+      if (mounted) setState(() => _openingVerification = false);
+    }
+  }
 
   @override
   void initState() {
@@ -388,7 +408,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   ? 'Verified Thomasian'
                   : isRejected
                   ? 'Verification Rejected'
-                  : 'Verification Pending — UST ID under review',
+                  : _verificationStatus == 'UNVERIFIED'
+                  ? 'Verification Required'
+                  : 'Verification Pending',
               style: TextStyle(
                 fontSize: 11,
                 fontWeight: FontWeight.w600,
@@ -526,6 +548,21 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 : 'Sample profile · You are exploring the marketplace.',
             style: const TextStyle(fontSize: 11, color: muted),
           ),
+          if (currentUser != null &&
+              _userId != null &&
+              (_verificationStatus == 'REJECTED' ||
+                  _verificationStatus == 'UNVERIFIED')) ...[
+            const SizedBox(height: 16),
+            PrimaryButton(
+              'Submit a new document',
+              onPressed: _openingVerification ? null : _resubmitVerification,
+            ),
+          ],
+          if (currentUser != null && _verificationStatus == 'PENDING')
+            TextButton(
+              onPressed: _loadProfile,
+              child: const Text('Refresh verification status'),
+            ),
           if (isAdmin) ...[
             const SizedBox(height: 18),
             InkWell(

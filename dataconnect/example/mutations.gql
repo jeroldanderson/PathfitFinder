@@ -30,6 +30,30 @@ mutation CreateVerificationSubmission(
   )
 }
 
+mutation ResubmitVerification(
+  $userId: UUID!
+  $documentType: VerificationDocType!
+  $documentUrl: String!
+) @auth(expr: "auth != null && auth.token.email_verified && size(vars.documentUrl) <= 5000000 && vars.documentUrl.startsWith('data:image/jpeg;base64,')", insecureReason: "The transaction limits updates to the verified account that owns the profile.") @transaction {
+  user_updateMany(
+    where: {
+      id: { eq: $userId }
+      email: { eq_expr: "auth.token.email" }
+      verificationStatus: { in: [REJECTED, UNVERIFIED] }
+    },
+    data: { verificationStatus: PENDING }
+  ) @check(expr: "this == 1", message: "This profile is no longer eligible for resubmission.")
+
+  verificationSubmission_insert(
+    data: {
+      userId: $userId
+      documentType: $documentType
+      documentUrl: $documentUrl
+      status: PENDING
+    }
+  )
+}
+
 # 3. Create a uniform listing (keep your existing mutation below)
 mutation CreateListing(
   $sellerId: UUID!
@@ -247,18 +271,20 @@ mutation ReviewVerificationSubmission(
   $userId: UUID!
   $submissionId: UUID!
   $status: VerificationStatus!
-) @auth(level: PUBLIC) {
+) @auth(expr: "auth != null && auth.token.email_verified && vars.status in ['VERIFIED', 'REJECTED']", insecureReason: "The redacted profile check restricts review actions to admins.") @transaction {
+  query @redact {
+    users(where: { email: { eq_expr: "auth.token.email" } }, limit: 1)
+      @check(expr: "this.exists(user, user.role == 'ADMIN') || auth.token.email in ['jonathandwayne.decastro.cics@ust.edu.ph', 'jeroldandre.deguzman.cics@ust.edu.ph', 'jaycee.delarosa.cics@ust.edu.ph', 'vincentelbert.venancio.cics@ust.edu.ph', 'johnmatthew.kong.cics@ust.edu.ph']", message: "Admin access is required.") { role }
+  }
+  verificationSubmission_updateMany(
+    where: { id: { eq: $submissionId }, userId: { eq: $userId }, status: { eq: PENDING } },
+    data: { status: $status, reviewedAt_expr: "request.time" }
+  ) @check(expr: "this == 1", message: "This submission is no longer pending.")
+
   user_update(
     id: $userId
     data: {
       verificationStatus: $status
-    }
-  )
-  verificationSubmission_update(
-    id: $submissionId
-    data: {
-      status: $status
-      reviewedAt_expr: "request.time"
     }
   )
 }
