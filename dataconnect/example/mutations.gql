@@ -298,3 +298,14 @@ mutation MarkConversationRead($conversationId: UUID!, $readerId: UUID!) @auth(le
     data: { isRead: true }
   )
 }
+
+# Delete specific photos of a listing (used when the seller removes photos while
+# editing). Only the listing's seller (verified email) can do this, and only
+# photos that belong to that listing are deleted.
+mutation DeleteListingImages($listingId: UUID!, $ids: [UUID!]!) @auth(expr: "auth != null && auth.token.email_verified && size(vars.ids) > 0 && size(vars.ids) <= 12", insecureReason: "The redacted seller check restricts photo deletion to the listing's owner.") @transaction {
+  query @redact {
+    listings(where: { id: { eq: $listingId }, seller: { email: { eq_expr: "auth.token.email" } } }, limit: 1)
+      @check(expr: "this.size() == 1", message: "Only the seller can change this listing's photos.") { id }
+  }
+  listingImage_deleteMany(where: { listingId: { eq: $listingId }, id: { in: $ids } })
+}

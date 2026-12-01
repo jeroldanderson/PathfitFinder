@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:firebase_core/firebase_core.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 
 import '../controllers/chat_controller.dart';
@@ -8,6 +8,7 @@ import '../controllers/marketplace_controller.dart';
 import '../controllers/notification_controller.dart';
 import '../models/listing.dart';
 import '../services/chat_repository.dart';
+import '../services/saved_listings_store.dart';
 import '../theme.dart';
 import '../widgets/listing_card.dart';
 import '../widgets/shared.dart';
@@ -25,7 +26,7 @@ class MarketplaceScreen extends StatefulWidget {
 }
 
 class _MarketplaceScreenState extends State<MarketplaceScreen> {
-  final _market = MarketplaceController();
+  final _market = MarketplaceController(savedStore: const SavedListingsStore());
   late final _chat = ChatController(
     repository: ChatRepository(lookupListing: _market.find),
   );
@@ -41,6 +42,8 @@ class _MarketplaceScreenState extends State<MarketplaceScreen> {
   void initState() {
     super.initState();
     _market.load();
+    // Saved hearts are kept per account on this phone ('guest' = preview).
+    _market.restoreSaved(FirebaseAuth.instance.currentUser?.uid ?? 'guest');
     _chat.loadInbox();
     _notifications.start();
     _inboxPollTimer = Timer.periodic(const Duration(hours: 1), (_) {
@@ -452,6 +455,10 @@ class _MarketplaceScreenState extends State<MarketplaceScreen> {
                               if (n.type == 'NEW_MESSAGE') {
                                 setState(() => _tab = 3);
                                 _chat.loadInbox();
+                              } else if (n.type == 'VERIFICATION_UPDATE') {
+                                // Profile shows the new status and, if
+                                // rejected, the Submit a new document button.
+                                setState(() => _tab = 4);
                               } else if (n.referenceId != null) {
                                 _details(n.referenceId!);
                               }

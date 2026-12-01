@@ -11,6 +11,7 @@ import 'package:pathfitfinder/models/listing.dart';
 import 'package:pathfitfinder/services/auth_service.dart';
 import 'package:pathfitfinder/services/chat_repository.dart';
 import 'package:pathfitfinder/services/marketplace_repository.dart';
+import 'package:pathfitfinder/services/saved_listings_store.dart';
 
 Listing _uniform(String id, {bool sold = false}) => Listing(
   id: id,
@@ -57,6 +58,12 @@ class RecordingMarketplaceRepository extends Fake
   @override
   Future<List<Listing>> fetchOwned() async => [...rows];
 
+  @override
+  Future<List<Listing>> fetchSaved(List<String> ids) async => [
+    for (final row in rows)
+      if (ids.contains(row.id) && !row.sold) row,
+  ];
+
   int detailsRequests = 0;
 
   @override
@@ -87,6 +94,17 @@ class RecordingMarketplaceRepository extends Fake
   }
 }
 
+class MemorySavedListingsStore implements SavedListingsStore {
+  final data = <String, List<String>>{};
+
+  @override
+  Future<List<String>> load(String account) async => data[account] ?? const [];
+
+  @override
+  Future<void> save(String account, List<String> ids) async =>
+      data[account] = [...ids];
+}
+
 class PendingAuthService implements AuthService {
   final completer = Completer<void>();
   RegistrationRequest? request;
@@ -99,6 +117,9 @@ class PendingAuthService implements AuthService {
   @override
   Future<void> login({required String email, required String password}) =>
       completer.future;
+
+  @override
+  Future<void> sendPasswordReset(String email) async {}
 }
 
 class RecordingChatRepository extends Fake implements ChatRepository {
@@ -419,5 +440,42 @@ void main() {
     await advance(const Duration(minutes: 5));
     expect(repository.polls, closed);
     chat.dispose();
+  });
+
+  test('saved listings survive an app restart, per account', () async {
+    final store = MemorySavedListingsStore();
+    final repository = RecordingMarketplaceRepository();
+
+    final first = MarketplaceController(
+      repository: repository,
+      savedStore: store,
+    );
+    await first.restoreSaved('student-a');
+    await first.load();
+    first.toggleSaved('1');
+    first.toggleSaved('4');
+    first.toggleSaved('4'); // un-save
+    await Future<void>.delayed(Duration.zero);
+    expect(store.data['student-a'], ['1']);
+    first.dispose();
+
+    // "Restart": a new controller reads the IDs back and fetches the cards.
+    final second = MarketplaceController(
+      repository: repository,
+      savedStore: store,
+    );
+    addTearDown(second.dispose);
+    await second.restoreSaved('student-a');
+    expect(second.isSaved('1'), isTrue);
+    expect(second.saved.single.id, '1');
+
+    // Another account on the same phone has its own list.
+    final other = MarketplaceController(
+      repository: repository,
+      savedStore: store,
+    );
+    addTearDown(other.dispose);
+    await other.restoreSaved('student-b');
+    expect(other.saved, isEmpty);
   });
 }

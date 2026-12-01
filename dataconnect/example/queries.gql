@@ -147,7 +147,7 @@ query GetListingDetails($id: UUID!) @auth(level: PUBLIC, insecureReason: "Return
     status
     seller { id fullName collegeOrFaculty verificationStatus }
     sellerDetails: seller { avatarUrl }
-    gallery: listingImages_on_listing(orderBy: [{ isPrimary: DESC }, { displayOrder: ASC }, { id: ASC }]) { imageUrl }
+    gallery: listingImages_on_listing(orderBy: [{ isPrimary: DESC }, { displayOrder: ASC }, { id: ASC }]) { id imageUrl displayOrder }
   }
 }
 

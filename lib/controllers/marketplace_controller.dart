@@ -4,9 +4,10 @@ import 'package:flutter/foundation.dart';
 
 import '../models/listing.dart';
 import '../services/marketplace_repository.dart';
+import '../services/saved_listings_store.dart';
 
 class MarketplaceController extends ChangeNotifier {
-  MarketplaceController({MarketplaceRepository? repository})
+  MarketplaceController({MarketplaceRepository? repository, this._savedStore})
     : _repository = repository ?? MarketplaceRepository();
 
   static const browsePageSize = 6;
@@ -20,6 +21,13 @@ class MarketplaceController extends ChangeNotifier {
   static const _maxCachedBrowsePages = 12;
 
   final MarketplaceRepository _repository;
+
+  /// Where Saved IDs are kept between app launches (null = memory only).
+  final SavedListingsStore? _savedStore;
+
+  /// Account whose Saved list is loaded; null until [restoreSaved] finishes,
+  /// so nothing is written before the stored list has been read.
+  String? _savedAccount;
   final Map<String, Listing?> _saved = {};
   final Map<String, Listing> _details = {};
   final Map<String, ({DateTime at, int revision})> _detailsFetchedAt = {};
@@ -234,7 +242,41 @@ class MarketplaceController extends ChangeNotifier {
       if (listing == null) return;
       _saved[id] = listing;
     }
+    _persistSaved();
     _notify();
+  }
+
+  /// Loads this account's saved listing IDs from the phone, then fetches
+  /// their cards. Call once when the marketplace opens.
+  Future<void> restoreSaved(String account) async {
+    final store = _savedStore;
+    if (store == null) return;
+    List<String> ids;
+    try {
+      ids = await store.load(account);
+    } catch (_) {
+      ids = const [];
+    }
+    if (_disposed) return;
+    for (final id in ids) {
+      _saved.putIfAbsent(id, () => null);
+    }
+    _savedAccount = account;
+    // Hearts tapped while loading are merged in and written once.
+    _persistSaved();
+    _notify();
+    try {
+      await refreshSaved();
+    } catch (_) {}
+  }
+
+  void _persistSaved() {
+    final store = _savedStore;
+    final account = _savedAccount;
+    if (store == null || account == null) return;
+    unawaited(
+      store.save(account, _saved.keys.toList()).catchError((Object _) {}),
+    );
   }
 
   Future<void> refreshSaved() async {
@@ -288,6 +330,7 @@ class MarketplaceController extends ChangeNotifier {
     await _repository.softDelete(id);
     _replaceListing(id, null);
     _saved.remove(id);
+    _persistSaved();
   });
 
   // Sync open detail routes and per-screen caches after a successful write.

@@ -96,6 +96,20 @@ class FirebaseAuthService implements AuthService {
     }
   }
 
+  @override
+  Future<void> sendPasswordReset(String email) async {
+    final normalizedEmail = email.trim().toLowerCase();
+    final emailError = AuthValidators.email(normalizedEmail);
+    if (emailError != null) throw AuthFailure(emailError);
+    try {
+      await _auth.sendPasswordResetEmail(email: normalizedEmail);
+    } on fb_auth.FirebaseAuthException catch (e) {
+      // Don't reveal whether an account exists for this email.
+      if (e.code == 'user-not-found') return;
+      throw AuthFailure(_mapFirebaseAuthError(e));
+    }
+  }
+
   Future<void> resubmitVerification({
     required String userId,
     required String localPath,

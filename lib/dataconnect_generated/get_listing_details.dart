@@ -223,10 +223,14 @@ class GetListingDetailsListingsSellerDetails {
 
 @immutable
 class GetListingDetailsListingsGallery {
+  final String id;
   final String imageUrl;
+  final int displayOrder;
   GetListingDetailsListingsGallery.fromJson(dynamic json):
   
-  imageUrl = nativeFromJson<String>(json['imageUrl']);
+  id = nativeFromJson<String>(json['id']),
+  imageUrl = nativeFromJson<String>(json['imageUrl']),
+  displayOrder = nativeFromJson<int>(json['displayOrder']);
   @override
   bool operator ==(Object other) {
     if(identical(this, other)) {
@@ -237,21 +241,27 @@ class GetListingDetailsListingsGallery {
     }
 
     final GetListingDetailsListingsGallery otherTyped = other as GetListingDetailsListingsGallery;
-    return imageUrl == otherTyped.imageUrl;
+    return id == otherTyped.id && 
+    imageUrl == otherTyped.imageUrl && 
+    displayOrder == otherTyped.displayOrder;
     
   }
   @override
-  int get hashCode => imageUrl.hashCode;
+  int get hashCode => Object.hashAll([id.hashCode, imageUrl.hashCode, displayOrder.hashCode]);
   
 
   Map<String, dynamic> toJson() {
     Map<String, dynamic> json = {};
+    json['id'] = nativeToJson<String>(id);
     json['imageUrl'] = nativeToJson<String>(imageUrl);
+    json['displayOrder'] = nativeToJson<int>(displayOrder);
     return json;
   }
 
   GetListingDetailsListingsGallery({
+    required this.id,
     required this.imageUrl,
+    required this.displayOrder,
   });
 }
 

@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:firebase_auth/firebase_auth.dart' as fb_auth;
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter_image_compress/flutter_image_compress.dart';
 
 import '../dataconnect_generated/generated.dart';
@@ -22,6 +23,8 @@ class MarketplaceRepository {
   final NotificationService _notifications;
 
   String? _cachedUserEmail;
+  final Map<String, ({Map<String, String> idsByUrl, int maxOrder})>
+  _galleryById = {};
   Future<String?>? _userIdRequest;
 
   Future<String?> _currentUserId() async {
@@ -174,7 +177,19 @@ class MarketplaceRepository {
     final userId = await _currentUserId();
     final result = await _connector.getListingDetails(id: id).execute();
     final row = result.data.listings.firstOrNull;
-    if (row == null) return null;
+    if (row == null) {
+      _galleryById.remove(id);
+      return null;
+    }
+    // Remember which stored photo row each image belongs to, so an edit can
+    // delete exactly the photos the seller removed.
+    _galleryById[id] = (
+      idsByUrl: {for (final image in row.gallery) image.imageUrl: image.id},
+      maxOrder: row.gallery.fold<int>(
+        -1,
+        (max, image) => image.displayOrder > max ? image.displayOrder : max,
+      ),
+    );
     return _readListing(
       row.toJson(),
       row.gallery.map((image) => image.imageUrl),
@@ -305,31 +320,10 @@ class MarketplaceRepository {
         )
         .execute();
 
-    final finalImages = <String>[];
-    for (var i = 0; i < updated.images.length; i++) {
-      final path = updated.images[i];
-      if (path.startsWith('http://') ||
-          path.startsWith('https://') ||
-          path.startsWith('data:image/') ||
-          path.startsWith('assets/')) {
-        finalImages.add(path);
-      } else {
-        final url = await _compressAndUploadImage(
-          listingId: updated.id,
-          localPath: path,
-          index: i,
-        );
-        finalImages.add(url);
-        await _connector
-            .createListingImage(
-              listingId: updated.id,
-              imageUrl: url,
-              isPrimary: i == 0,
-              displayOrder: i,
-            )
-            .execute();
-      }
-    }
+    final finalImages =
+        previous != null && listEquals(previous.images, updated.images)
+        ? List<String>.of(updated.images)
+        : await _syncListingImages(updated.id, updated.images);
 
     if (previous != null) {
       await _recordHistoryDiff(
@@ -479,6 +473,84 @@ class MarketplaceRepository {
           .execute();
     }
     return urls;
+  }
+
+  /// Makes the stored photos match the edited list: uploads new photos after
+  /// the kept ones, then deletes the photos the seller removed. The first
+  /// remaining photo becomes the cover. Returns the final ordered photo list.
+  Future<List<String>> _syncListingImages(
+    String listingId,
+    List<String> images,
+  ) async {
+    if (!_galleryById.containsKey(listingId)) await fetchDetails(listingId);
+    final gallery = _galleryById[listingId];
+    final idsByUrl = {...?gallery?.idsByUrl};
+    var nextOrder = (gallery?.maxOrder ?? -1) + 1;
+
+    final keptUrls = <String>{};
+    final finalImages = <String>[];
+    final added = <String, String>{};
+    try {
+      for (var i = 0; i < images.length; i++) {
+        final path = images[i];
+        if (path.startsWith('assets/')) {
+          finalImages.add(path);
+        } else if (path.startsWith('http://') ||
+            path.startsWith('https://') ||
+            path.startsWith('data:image/')) {
+          finalImages.add(path);
+          keptUrls.add(path);
+        } else {
+          final url = await _compressAndUploadImage(
+            listingId: listingId,
+            localPath: path,
+            index: i,
+          );
+          final res = await _connector
+              .createListingImage(
+                listingId: listingId,
+                imageUrl: url,
+                isPrimary: false,
+                displayOrder: nextOrder++,
+              )
+              .execute();
+          added[url] = res.data.listingImage_insert.id;
+          finalImages.add(url);
+        }
+      }
+    } catch (_) {
+      // Undo the photos added in this attempt so a retry doesn't duplicate them.
+      if (added.isNotEmpty) {
+        try {
+          await _connector
+              .deleteListingImages(
+                listingId: listingId,
+                ids: added.values.toList(),
+              )
+              .execute();
+        } catch (_) {}
+      }
+      rethrow;
+    }
+
+    final removedIds = [
+      for (final entry in idsByUrl.entries)
+        if (!keptUrls.contains(entry.key)) entry.value,
+    ];
+    if (removedIds.isNotEmpty) {
+      await _connector
+          .deleteListingImages(listingId: listingId, ids: removedIds)
+          .execute();
+    }
+    _galleryById[listingId] = (
+      idsByUrl: {
+        for (final entry in idsByUrl.entries)
+          if (keptUrls.contains(entry.key)) entry.key: entry.value,
+        ...added,
+      },
+      maxOrder: nextOrder - 1,
+    );
+    return finalImages;
   }
 
   Future<String> _compressAndUploadImage({

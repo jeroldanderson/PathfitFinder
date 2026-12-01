@@ -38,6 +38,8 @@ part 'send_chat_message.dart';
 
 part 'mark_conversation_read.dart';
 
+part 'delete_listing_images.dart';
+
 part 'get_user_by_email.dart';
 
 part 'get_browse_listings.dart';
@@ -568,6 +570,11 @@ class ExampleConnector {
   
   MarkConversationReadVariablesBuilder markConversationRead ({required String conversationId, required String readerId, }) {
     return MarkConversationReadVariablesBuilder(dataConnect, conversationId: conversationId,readerId: readerId,);
+  }
+  
+  
+  DeleteListingImagesVariablesBuilder deleteListingImages ({required String listingId, required List<String> ids, }) {
+    return DeleteListingImagesVariablesBuilder(dataConnect, listingId: listingId,ids: ids,);
   }
   
   

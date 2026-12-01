@@ -3,6 +3,9 @@ import '../models/auth_models.dart';
 abstract class AuthService {
   Future<void> register(RegistrationRequest request);
   Future<void> login({required String email, required String password});
+
+  /// Emails a password-reset link to a UST account.
+  Future<void> sendPasswordReset(String email);
 }
 
 /// Replace this adapter with Firebase Auth, Firestore, and Storage later.
@@ -16,6 +19,11 @@ class UnconnectedAuthService implements AuthService {
 
   @override
   Future<void> login({required String email, required String password}) async {
+    throw const AuthUnavailable();
+  }
+
+  @override
+  Future<void> sendPasswordReset(String email) async {
     throw const AuthUnavailable();
   }
 }

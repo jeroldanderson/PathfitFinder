@@ -76,6 +76,21 @@ class _AuthScreenState extends State<AuthScreen> {
     }
   }
 
+  Future<void> _forgotPassword() async {
+    final email = await showDialog<String>(
+      context: context,
+      builder: (_) => _ForgotPasswordDialog(
+        authService: widget.authService,
+        initialEmail: _email.text.trim(),
+      ),
+    );
+    if (!mounted || email == null) return;
+    showNotice(
+      context,
+      'If an account exists for $email, a password reset link was sent. Check your UST Gmail inbox and spam folder.',
+    );
+  }
+
   void _switch() {
     _password.clear();
     if (widget.login) {
@@ -207,6 +222,18 @@ class _AuthScreenState extends State<AuthScreen> {
                       ),
                     ),
                   ),
+                  if (widget.login)
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: TextButton(
+                        key: const Key('forgot-password'),
+                        onPressed: _controller.loading ? null : _forgotPassword,
+                        child: const Text(
+                          'Forgot password?',
+                          style: TextStyle(fontSize: 12),
+                        ),
+                      ),
+                    ),
                   if (!widget.login) ...[
                     const SizedBox(height: 6),
                     const Text(
@@ -291,5 +318,100 @@ class _AuthScreenState extends State<AuthScreen> {
         ),
       ),
     ),
+  );
+}
+
+/// Asks for the UST email and sends Firebase's password-reset link.
+/// Pops with the email on success.
+class _ForgotPasswordDialog extends StatefulWidget {
+  const _ForgotPasswordDialog({
+    required this.authService,
+    required this.initialEmail,
+  });
+
+  final AuthService authService;
+  final String initialEmail;
+
+  @override
+  State<_ForgotPasswordDialog> createState() => _ForgotPasswordDialogState();
+}
+
+class _ForgotPasswordDialogState extends State<_ForgotPasswordDialog> {
+  late final _email = TextEditingController(text: widget.initialEmail);
+  String? _error;
+  bool _sending = false;
+
+  @override
+  void dispose() {
+    _email.dispose();
+    super.dispose();
+  }
+
+  Future<void> _send() async {
+    if (_sending) return;
+    final email = _email.text.trim().toLowerCase();
+    final invalid = AuthValidators.email(email);
+    if (invalid != null) {
+      setState(() => _error = invalid);
+      return;
+    }
+    setState(() {
+      _sending = true;
+      _error = null;
+    });
+    try {
+      await widget.authService.sendPasswordReset(email);
+      if (mounted) Navigator.of(context).pop(email);
+    } on AuthFailure catch (e) {
+      if (mounted) setState(() => _error = e.message);
+    } on AuthUnavailable catch (e) {
+      if (mounted) setState(() => _error = e.message);
+    } catch (_) {
+      if (mounted) {
+        setState(() => _error = 'Could not send the reset link. Try again.');
+      }
+    } finally {
+      if (mounted) setState(() => _sending = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: const Text('Reset your password'),
+    content: Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Text(
+          'Enter your UST email and we will send you a link to set a new password.',
+          style: TextStyle(fontSize: 13),
+        ),
+        const SizedBox(height: 12),
+        TextField(
+          key: const Key('reset-email'),
+          controller: _email,
+          enabled: !_sending,
+          keyboardType: TextInputType.emailAddress,
+          autofillHints: const [AutofillHints.email],
+          decoration: InputDecoration(
+            labelText: 'UST email',
+            errorText: _error,
+            errorMaxLines: 3,
+          ),
+          onSubmitted: (_) => _send(),
+        ),
+      ],
+    ),
+    actions: [
+      TextButton(
+        onPressed: _sending ? null : () => Navigator.of(context).pop(),
+        child: const Text('Cancel'),
+      ),
+      TextButton(
+        key: const Key('send-reset-link'),
+        onPressed: _sending ? null : _send,
+        child: Text(_sending ? 'Sending…' : 'Send link'),
+      ),
+    ],
   );
 }

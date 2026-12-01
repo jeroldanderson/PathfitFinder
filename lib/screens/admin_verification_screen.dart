@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../dataconnect_generated/generated.dart';
+import '../services/notification_service.dart';
 import '../theme.dart';
 import '../widgets/shared.dart';
 
@@ -13,7 +14,7 @@ const Set<String> kAdminEmails = {
   'jeroldandre.deguzman.cics@ust.edu.ph',
   'jaycee.delarosa.cics@ust.edu.ph',
   'vincentelbert.venancio.cics@ust.edu.ph',
-  'johnmatthew.kong.cics@ust.edu.ph'
+  'johnmatthew.kong.cics@ust.edu.ph',
 };
 
 class AdminVerificationScreen extends StatefulWidget {
@@ -67,6 +68,7 @@ class _AdminVerificationScreenState extends State<AdminVerificationScreen> {
             status: status,
           )
           .execute();
+      await _notifyStudent(item.user.id, status);
       if (mounted) {
         setState(() => _pending.removeWhere((e) => e.id == item.id));
         showNotice(
@@ -83,6 +85,22 @@ class _AdminVerificationScreenState extends State<AdminVerificationScreen> {
     } finally {
       if (mounted) setState(() => _processingId = null);
     }
+  }
+
+  /// Tells the student the result in their notifications. The review already
+  /// succeeded, so a failure here is ignored instead of shown as an error.
+  Future<void> _notifyStudent(String userId, VerificationStatus status) async {
+    final approved = status == VerificationStatus.VERIFIED;
+    try {
+      await NotificationService().createNotification(
+        recipientUserId: userId,
+        type: NotificationType.VERIFICATION_UPDATE,
+        title: approved
+            ? 'You are now a Verified Thomasian'
+            : 'Your verification was not approved',
+        body: approved ? 'You can now publish listings and message sellers.' : 'Open Profile and tap Submit a new document to send another UST ID or Registration Form.',
+      );
+    } catch (_) {}
   }
 
   void _inspectDocument(String title, String imageUrl) {
@@ -305,9 +323,9 @@ class _AdminVerificationScreenState extends State<AdminVerificationScreen> {
                                   onPressed: isBusy
                                       ? null
                                       : () => _review(
-                                            item,
-                                            VerificationStatus.REJECTED,
-                                          ),
+                                          item,
+                                          VerificationStatus.REJECTED,
+                                        ),
                                   child: const Text('Reject'),
                                 ),
                               ),
