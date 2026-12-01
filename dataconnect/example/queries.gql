@@ -244,10 +244,12 @@ query GetUserNotifications($userId: UUID!) @auth(level: PUBLIC) {
   }
 }
 
-# Admin-only: verified sign-in with an email from kAdminEmails
-# (lib/screens/admin_verification_screen.dart). Keep both lists in sync.
+# Admin-only: verified sign-in AND (role ADMIN in the users table OR an email from
+# kAdminEmails in lib/screens/admin_verification_screen.dart). Keep both lists in sync.
 # 8. Fetch all pending UST ID / RegForm verification submissions for admins
-query GetPendingVerifications @auth(expr: "auth.token.email_verified == true && auth.token.email in ['jonathandwayne.decastro.cics@ust.edu.ph', 'jeroldandre.deguzman.cics@ust.edu.ph', 'jaycee.delarosa.cics@ust.edu.ph', 'vincentelbert.venancio.cics@ust.edu.ph', 'johnmatthew.kong.cics@ust.edu.ph']") {
+query GetPendingVerifications @auth(level: USER_EMAIL_VERIFIED, insecureReason: "The redacted profile check restricts the review queue to admins.") {
+  users(where: { email: { eq_expr: "auth.token.email" } }, limit: 1)
+    @check(expr: "this.exists(user, user.role == 'ADMIN') || auth.token.email in ['jonathandwayne.decastro.cics@ust.edu.ph', 'jeroldandre.deguzman.cics@ust.edu.ph', 'jaycee.delarosa.cics@ust.edu.ph', 'vincentelbert.venancio.cics@ust.edu.ph', 'johnmatthew.kong.cics@ust.edu.ph']", message: "Admin access is required.") @redact { role }
   verificationSubmissions(
     where: { status: { eq: PENDING } }
     orderBy: [{ submittedAt: ASC }]

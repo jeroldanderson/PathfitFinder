@@ -3,6 +3,7 @@
 ```dart
 ExampleConnector.instance.CreateUser(createUserVariables).execute();
 ExampleConnector.instance.CreateVerificationSubmission(createVerificationSubmissionVariables).execute();
+ExampleConnector.instance.ResubmitVerification(resubmitVerificationVariables).execute();
 ExampleConnector.instance.CreateListing(createListingVariables).execute();
 ExampleConnector.instance.CreateListingImage(createListingImageVariables).execute();
 ExampleConnector.instance.UpdateListing(updateListingVariables).execute();
@@ -10,7 +11,6 @@ ExampleConnector.instance.CreateListingHistory(createListingHistoryVariables).ex
 ExampleConnector.instance.SoftDeleteListing(softDeleteListingVariables).execute();
 ExampleConnector.instance.CreateConversation(createConversationVariables).execute();
 ExampleConnector.instance.UpdateConversationTimestamp(updateConversationTimestampVariables).execute();
-ExampleConnector.instance.CreateNotification(createNotificationVariables).execute();
 
 ```
 

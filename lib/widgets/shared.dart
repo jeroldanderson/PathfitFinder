@@ -257,6 +257,40 @@ void showNotice(BuildContext context, String message) {
   ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
 }
 
+Future<void> showVerificationRequired(
+  BuildContext context, {
+  required String status,
+  required String action,
+}) {
+  final (title, message) = switch (status) {
+    'REJECTED' => (
+      'Verification rejected',
+      'Open Profile and tap Submit a new document to send another UST ID or Registration Form for review.',
+    ),
+    'UNVERIFIED' => (
+      'Verification required',
+      'Open Profile and tap Submit a new document to submit your UST ID or Registration Form.',
+    ),
+    _ => (
+      'Verification pending',
+      'Your document is under review. You can still browse while you wait for approval.',
+    ),
+  };
+  return showDialog<void>(
+    context: context,
+    builder: (dialogContext) => AlertDialog(
+      title: Text(title),
+      content: Text('You need an approved document to $action. $message'),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(dialogContext).pop(),
+          child: const Text('Got it'),
+        ),
+      ],
+    ),
+  );
+}
+
 class DashedPanel extends StatelessWidget {
   const DashedPanel({super.key, required this.child});
   final Widget child;

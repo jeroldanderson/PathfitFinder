@@ -811,6 +811,58 @@ ref.execute();
 ```
 
 
+### ResubmitVerification
+#### Required Arguments
+```dart
+String userId = ...;
+VerificationDocType documentType = ...;
+String documentUrl = ...;
+ExampleConnector.instance.resubmitVerification(
+  userId: userId,
+  documentType: documentType,
+  documentUrl: documentUrl,
+).execute();
+```
+
+
+
+#### Return Type
+`execute()` returns a `OperationResult<ResubmitVerificationData, ResubmitVerificationVariables>`
+```dart
+/// Result of an Operation Request (query/mutation).
+class OperationResult<Data, Variables> {
+  OperationResult(this.dataConnect, this.data, this.ref);
+  Data data;
+  OperationRef<Data, Variables> ref;
+  FirebaseDataConnect dataConnect;
+}
+
+final result = await ExampleConnector.instance.resubmitVerification(
+  userId: userId,
+  documentType: documentType,
+  documentUrl: documentUrl,
+);
+ResubmitVerificationData data = result.data;
+final ref = result.ref;
+```
+
+#### Getting the Ref
+Each builder returns an `execute` function, which is a helper function that creates a `Ref` object, and executes the underlying operation.
+An example of how to use the `Ref` object is shown below:
+```dart
+String userId = ...;
+VerificationDocType documentType = ...;
+String documentUrl = ...;
+
+final ref = ExampleConnector.instance.resubmitVerification(
+  userId: userId,
+  documentType: documentType,
+  documentUrl: documentUrl,
+).ref();
+ref.execute();
+```
+
+
 ### CreateListing
 #### Required Arguments
 ```dart

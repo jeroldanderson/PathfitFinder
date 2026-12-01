@@ -64,11 +64,10 @@ class _SellScreenState extends State<SellScreen> {
           : 'PENDING';
       if (status != 'VERIFIED') {
         if (!mounted) return;
-        showNotice(
+        await showVerificationRequired(
           context,
-          status == 'REJECTED'
-              ? 'Your UST ID submission was rejected. Contact the team for re-verification.'
-              : 'Your UST ID or Registration Form is still under review. You can browse while waiting for approval.',
+          status: status,
+          action: 'publish a listing',
         );
         return;
       }

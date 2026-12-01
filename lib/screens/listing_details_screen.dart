@@ -212,11 +212,10 @@ class _ListingDetailsScreenState extends State<ListingDetailsScreen> {
           : 'PENDING';
       if (status != 'VERIFIED') {
         if (!mounted) return;
-        showNotice(
+        await showVerificationRequired(
           context,
-          status == 'REJECTED'
-              ? 'Your UST ID submission was rejected. You cannot message sellers.'
-              : 'Your UST ID or Registration Form is still under review. You can browse while waiting for approval.',
+          status: status,
+          action: 'message a seller',
         );
         return;
       }
