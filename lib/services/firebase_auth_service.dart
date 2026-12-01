@@ -98,7 +98,6 @@ class FirebaseAuthService implements AuthService {
 
   Future<void> resubmitVerification({
     required String userId,
-    required VerificationDocType documentType,
     required String localPath,
   }) async {
     final user = _auth.currentUser;
@@ -112,7 +111,7 @@ class FirebaseAuthService implements AuthService {
     await _connector
         .resubmitVerification(
           userId: userId,
-          documentType: documentType,
+          documentType: VerificationDocType.UST_ID,
           documentUrl: document,
         )
         .execute();

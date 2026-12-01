@@ -15,6 +15,7 @@ void main() {
 
       expect(find.text('Take photo'), findsOneWidget);
       expect(find.text('Upload image'), findsOneWidget);
+      expect(find.text('Document type'), findsNothing);
       await tester.tap(find.text('Submit for review'));
       await tester.pumpAndSettle();
       expect(

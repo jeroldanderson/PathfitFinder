@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 
-import '../dataconnect_generated/generated.dart';
 import '../models/auth_models.dart';
 import '../services/firebase_auth_service.dart';
 import 'shared.dart';
@@ -22,7 +21,6 @@ class _VerificationRetryDialogState extends State<VerificationRetryDialog> {
   XFile? _document;
   String? _error;
   bool _submitting = false;
-  VerificationDocType _documentType = VerificationDocType.UST_ID;
 
   Future<void> _submit() async {
     if (_submitting) return;
@@ -38,7 +36,6 @@ class _VerificationRetryDialogState extends State<VerificationRetryDialog> {
     try {
       await FirebaseAuthService().resubmitVerification(
         userId: widget.userId,
-        documentType: _documentType,
         localPath: document.path,
       );
       if (mounted) Navigator.of(context).pop(true);
@@ -69,26 +66,6 @@ class _VerificationRetryDialogState extends State<VerificationRetryDialog> {
           children: [
             const Text(
               'Take a clear photo of your UST ID or Registration Form, or choose one from your gallery.',
-            ),
-            const SizedBox(height: 16),
-            DropdownButtonFormField<VerificationDocType>(
-              initialValue: _documentType,
-              decoration: const InputDecoration(labelText: 'Document type'),
-              items: const [
-                DropdownMenuItem(
-                  value: VerificationDocType.UST_ID,
-                  child: Text('UST ID'),
-                ),
-                DropdownMenuItem(
-                  value: VerificationDocType.REG_FORM,
-                  child: Text('Registration Form'),
-                ),
-              ],
-              onChanged: _submitting
-                  ? null
-                  : (value) {
-                      if (value != null) setState(() => _documentType = value);
-                    },
             ),
             const SizedBox(height: 16),
             VerificationDocumentPicker(
