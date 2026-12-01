@@ -12,9 +12,19 @@ class MarketplaceController extends ChangeNotifier {
   static const browsePageSize = 6;
   static const _searchDelay = Duration(milliseconds: 350);
 
+  /// Short-lived caches so going back a page or re-opening a listing does not
+  /// download the same photos again. Any listing change (_listingRevision)
+  /// invalidates both; pull-to-refresh bypasses the Browse cache.
+  static const browseCacheAge = Duration(seconds: 60);
+  static const detailsCacheAge = Duration(minutes: 2);
+  static const _maxCachedBrowsePages = 12;
+
   final MarketplaceRepository _repository;
   final Map<String, Listing?> _saved = {};
   final Map<String, Listing> _details = {};
+  final Map<String, ({DateTime at, int revision})> _detailsFetchedAt = {};
+  final Map<String, ({List<Listing> rows, DateTime at, int revision})>
+  _browseCache = {};
   List<Listing> browseListings = const [];
   List<Listing> ownedListings = const [];
   ListingFilter filter = const ListingFilter();
@@ -37,7 +47,7 @@ class MarketplaceController extends ChangeNotifier {
   int _listingRevision = 0;
   bool _disposed = false;
 
-  Future<void> load({int? page}) async {
+  Future<void> load({int? page, bool force = false}) async {
     _searchTimer?.cancel();
     final request = ++_browseRequest;
     final currentFilter = filter;
@@ -50,11 +60,11 @@ class MarketplaceController extends ChangeNotifier {
     try {
       List<Listing> rows;
       while (true) {
-        rows = await _repository.fetchBrowse(
-          limit: browsePageSize + 1,
-          offset: target * browsePageSize,
-          filter: currentFilter,
-          search: currentQuery,
+        rows = await _fetchBrowsePage(
+          target,
+          currentFilter,
+          currentQuery,
+          force: force,
         );
         if (_disposed || request != _browseRequest) return;
         if (rows.isNotEmpty || target == 0) break;
@@ -79,7 +89,49 @@ class MarketplaceController extends ChangeNotifier {
     }
   }
 
-  Future<void> retryBrowse() => load(page: _requestedPage);
+  Future<void> retryBrowse() => load(page: _requestedPage, force: true);
+
+  Future<List<Listing>> _fetchBrowsePage(
+    int page,
+    ListingFilter filter,
+    String search, {
+    required bool force,
+  }) async {
+    final key = _browseCacheKey(page, filter, search);
+    final cached = _browseCache[key];
+    if (!force &&
+        cached != null &&
+        cached.revision == _listingRevision &&
+        DateTime.now().difference(cached.at) < browseCacheAge) {
+      return cached.rows;
+    }
+    final revision = _listingRevision;
+    final rows = await _repository.fetchBrowse(
+      limit: browsePageSize + 1,
+      offset: page * browsePageSize,
+      filter: filter,
+      search: search,
+    );
+    _browseCache
+      ..remove(key)
+      ..[key] = (rows: rows, at: DateTime.now(), revision: revision);
+    while (_browseCache.length > _maxCachedBrowsePages) {
+      _browseCache.remove(_browseCache.keys.first);
+    }
+    return rows;
+  }
+
+  static String _browseCacheKey(int page, ListingFilter f, String search) => [
+    page,
+    f.sport,
+    f.wornBy,
+    (f.sizes.toList()..sort()).join(','),
+    f.number,
+    f.condition,
+    f.included,
+    f.sort,
+    search,
+  ].join('\u0000');
 
   void search(String value) {
     if (query == value) return;
@@ -142,15 +194,25 @@ class MarketplaceController extends ChangeNotifier {
 
   Listing? details(String id) => _details[id];
 
-  Future<Listing?> loadDetails(String id) async {
+  Future<Listing?> loadDetails(String id, {bool force = false}) async {
+    final fetched = _detailsFetchedAt[id];
+    if (!force &&
+        fetched != null &&
+        fetched.revision == _listingRevision &&
+        DateTime.now().difference(fetched.at) < detailsCacheAge &&
+        _details.containsKey(id)) {
+      return _details[id];
+    }
     final revision = _listingRevision;
     final listing = await _repository.fetchDetails(id);
     if (_disposed) return null;
-    if (revision != _listingRevision) return loadDetails(id);
+    if (revision != _listingRevision) return loadDetails(id, force: force);
     if (listing == null) {
       _details.remove(id);
+      _detailsFetchedAt.remove(id);
     } else {
       _details[id] = listing;
+      _detailsFetchedAt[id] = (at: DateTime.now(), revision: revision);
     }
     if (_saved.containsKey(id)) _saved[id] = listing;
     _notify();

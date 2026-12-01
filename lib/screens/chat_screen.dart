@@ -27,10 +27,16 @@ class ChatScreen extends StatefulWidget {
 class _ChatScreenState extends State<ChatScreen> {
   final _text = TextEditingController();
   final _scroll = ScrollController();
+  late final AppLifecycleListener _lifecycle;
 
   @override
   void initState() {
     super.initState();
+    // Stop polling while the app is in the background; check again on return.
+    _lifecycle = AppLifecycleListener(
+      onHide: widget.controller.pauseThread,
+      onShow: widget.controller.resumeThread,
+    );
     widget.controller.openThread(
       widget.listing.id,
       conversationId: widget.conversationId,
@@ -39,6 +45,7 @@ class _ChatScreenState extends State<ChatScreen> {
 
   @override
   void dispose() {
+    _lifecycle.dispose();
     widget.controller.closeThread();
     _text.dispose();
     _scroll.dispose();

@@ -2,6 +2,8 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:firebase_auth/firebase_auth.dart' as fb_auth;
+import 'package:firebase_data_connect/firebase_data_connect.dart'
+    show QueryFetchPolicy, Timestamp;
 import 'package:flutter_image_compress/flutter_image_compress.dart';
 
 import '../dataconnect_generated/generated.dart';
@@ -37,6 +39,20 @@ class ChatRepository {
   final Map<String, String> _listingTitleByThread = {};
   final Map<String, DateTime?> _deletedAtByConversationId = {};
   final List<ConversationSummary> conversations = [];
+
+  /// Polling cursor per thread: the whole second of the newest message seen and
+  /// the IDs seen in that second (see GetConversationUpdates in queries.gql).
+  final Map<String, ({int second, Set<String> ids})> _cursorByThread = {};
+
+  /// Thread loads and polls run one at a time so they never overwrite each
+  /// other's message lists.
+  Future<void> _threadQueue = Future<void>.value();
+
+  Future<T> _serialized<T>(Future<T> Function() action) {
+    final result = _threadQueue.then((_) => action());
+    _threadQueue = result.then((_) {}, onError: (_) {});
+    return result;
+  }
 
   String? _cachedUserId;
   String? _cachedEmail;
@@ -194,57 +210,178 @@ class ChatRepository {
     _deletedAtByConversationId.addAll(deletedAtByConversationId);
     for (final id in ids) {
       _messagesByThread.remove(id);
+      _cursorByThread.remove(id);
       final listingId = listingIdByConversationId[id];
-      if (listingId != null) _messagesByThread.remove(listingId);
+      if (listingId != null) {
+        _messagesByThread.remove(listingId);
+        _cursorByThread.remove(listingId);
+      }
     }
     conversations.removeWhere((conversation) => ids.contains(conversation.id));
   }
 
-  /// Fetches messages for [listingId] and marks unread incoming messages as read.
-  Future<void> loadThread(String listingId, {String? conversationId}) async {
-    final userId = await _getCurrentUserId();
-    if (userId == null) return;
+  /// Fetches the full message history once (when a chat opens) and marks
+  /// unread incoming messages as read in a single request.
+  Future<void> loadThread(String listingId, {String? conversationId}) =>
+      _serialized(() async {
+        final userId = await _getCurrentUserId();
+        if (userId == null) return;
 
-    var resolvedConversationId = conversationId;
-    if (resolvedConversationId == null) {
-      await fetchConversations();
-      resolvedConversationId = _conversationIdByListing[listingId];
+        var resolvedConversationId =
+            conversationId ?? _conversationIdByListing[listingId];
+        if (resolvedConversationId == null) {
+          await fetchConversations();
+          resolvedConversationId = _conversationIdByListing[listingId];
+        }
+        if (resolvedConversationId == null) return;
+
+        final res = await _connector
+            .getConversationMessages(conversationId: resolvedConversationId)
+            .execute(fetchPolicy: QueryFetchPolicy.serverOnly);
+
+        final threadId = conversationId ?? listingId;
+        final loaded = <ChatMessage>[];
+        var hasUnreadIncoming = false;
+        _cursorByThread.remove(threadId);
+        for (final m in res.data.messages) {
+          _advanceCursor(threadId, m.id, m.sentAt);
+          final sentAt = _exactDateTime(m.sentAt);
+          if (_isHidden(resolvedConversationId, sentAt)) continue;
+          final isMine = m.sender.id == userId;
+          loaded.add(_toChatMessage(m.id, m.content, isMine, m.isRead, sentAt));
+          if (!isMine && !m.isRead) hasUnreadIncoming = true;
+        }
+        _messagesByThread[threadId] = loaded;
+        if (hasUnreadIncoming) {
+          await _markConversationRead(resolvedConversationId, userId);
+        }
+      });
+
+  /// Fetches only what changed since the last load/poll: new messages and
+  /// "Seen" receipts for the caller's own messages, in one small request.
+  /// Returns true when the visible thread changed.
+  Future<bool> pollThread(String listingId, {String? conversationId}) =>
+      _serialized(() async {
+        final userId = await _getCurrentUserId();
+        if (userId == null) return false;
+        // Never look up conversations here; a chat with no conversation yet
+        // has nothing to poll until the first message creates one.
+        final resolvedConversationId =
+            conversationId ?? _conversationIdByListing[listingId];
+        if (resolvedConversationId == null) return false;
+
+        final threadId = conversationId ?? listingId;
+        final cursor = _cursorByThread[threadId];
+        final res = await _connector
+            .getConversationUpdates(
+              conversationId: resolvedConversationId,
+              after: Timestamp(0, cursor?.second ?? 0),
+              // A placeholder keeps the list non-empty.
+              knownIds: [_nilUuid, ...?cursor?.ids],
+              senderId: userId,
+            )
+            .execute(fetchPolicy: QueryFetchPolicy.serverOnly);
+
+        final current = [...?_messagesByThread[threadId]];
+        final knownIds = {for (final m in current) m.id};
+        var changed = false;
+        var hasUnreadIncoming = false;
+        for (final m in res.data.newMessages) {
+          _advanceCursor(threadId, m.id, m.sentAt);
+          final sentAt = _exactDateTime(m.sentAt);
+          if (knownIds.contains(m.id) ||
+              _isHidden(resolvedConversationId, sentAt)) {
+            continue;
+          }
+          final isMine = m.sender.id == userId;
+          current.add(
+            _toChatMessage(m.id, m.content, isMine, m.isRead, sentAt),
+          );
+          changed = true;
+          if (!isMine && !m.isRead) hasUnreadIncoming = true;
+        }
+
+        final lastRead = res.data.lastRead.isEmpty
+            ? null
+            : _exactDateTime(res.data.lastRead.first.sentAt);
+        if (lastRead != null) {
+          for (var i = 0; i < current.length; i++) {
+            final m = current[i];
+            if (m.mine &&
+                !m.isRead &&
+                m.sentAt != null &&
+                !m.sentAt!.isAfter(lastRead)) {
+              current[i] = ChatMessage(
+                m.text,
+                id: m.id,
+                mine: m.mine,
+                imagePath: m.imagePath,
+                sentAt: m.sentAt,
+                isRead: true,
+              );
+              changed = true;
+            }
+          }
+        }
+
+        if (changed) _messagesByThread[threadId] = current;
+        if (hasUnreadIncoming) {
+          await _markConversationRead(resolvedConversationId, userId);
+        }
+        return changed;
+      });
+
+  static const _nilUuid = '00000000-0000-0000-0000-000000000000';
+
+  void _advanceCursor(String threadId, String id, Timestamp sentAt) {
+    final cursor = _cursorByThread[threadId];
+    if (cursor == null || sentAt.seconds > cursor.second) {
+      _cursorByThread[threadId] = (second: sentAt.seconds, ids: {id});
+    } else if (sentAt.seconds == cursor.second) {
+      cursor.ids.add(id);
     }
-    if (resolvedConversationId == null) return;
+  }
 
-    final res = await _connector
-        .getConversationMessages(conversationId: resolvedConversationId)
-        .execute();
-
-    final loaded = <ChatMessage>[];
-    final deletedAt = _deletedAtByConversationId[resolvedConversationId];
-    final legacyDeleted =
-        _deletedAtByConversationId.containsKey(resolvedConversationId) &&
-        deletedAt == null;
-    for (final m in res.data.messages) {
-      final sentAt = m.sentAt.toDateTime();
-      if (legacyDeleted || (deletedAt != null && !sentAt.isAfter(deletedAt))) {
-        continue;
-      }
-      final isMine = m.sender.id == userId;
-      final isImage = m.content.startsWith('[IMAGE]');
-      loaded.add(
-        ChatMessage(
-          isImage ? '' : m.content,
-          id: m.id,
-          mine: isMine,
-          imagePath: isImage ? m.content.substring(7) : null,
-          sentAt: sentAt,
-          isRead: m.isRead,
-        ),
+  /// Timestamp.toDateTime() in firebase_data_connect 0.4.2 misreads fractions
+  /// below 0.1 s, so convert from the parsed fields directly.
+  static DateTime _exactDateTime(Timestamp t) =>
+      DateTime.fromMicrosecondsSinceEpoch(
+        t.seconds * 1000000 + t.nanoseconds ~/ 1000,
+        isUtc: true,
       );
 
-      if (!isMine && !m.isRead) {
-        await _connector.markMessageRead(id: m.id).execute();
-      }
-    }
-    _messagesByThread[conversationId ?? listingId] = loaded;
+  bool _isHidden(String conversationId, DateTime sentAt) {
+    if (!_deletedAtByConversationId.containsKey(conversationId)) return false;
+    final deletedAt = _deletedAtByConversationId[conversationId];
+    // A null value is a legacy "hidden" flag that hides everything.
+    return deletedAt == null || !sentAt.isAfter(deletedAt);
   }
+
+  ChatMessage _toChatMessage(
+    String id,
+    String content,
+    bool isMine,
+    bool isRead,
+    DateTime sentAt,
+  ) {
+    final isImage = content.startsWith('[IMAGE]');
+    return ChatMessage(
+      isImage ? '' : content,
+      id: id,
+      mine: isMine,
+      imagePath: isImage ? content.substring(7) : null,
+      sentAt: sentAt,
+      isRead: isRead,
+    );
+  }
+
+  Future<void> _markConversationRead(String conversationId, String userId) =>
+      _connector
+          .markConversationRead(
+            conversationId: conversationId,
+            readerId: userId,
+          )
+          .execute();
 
   /// Sends a text message (or uploaded image URL), creating the Conversation if needed.
   Future<void> sendMessage({
@@ -257,7 +394,8 @@ class ChatRepository {
       throw StateError('Sign in to send messages.');
     }
 
-    var resolvedConversationId = conversationId;
+    var resolvedConversationId =
+        conversationId ?? _conversationIdByListing[listingId];
     if (resolvedConversationId == null) {
       await fetchConversations();
       resolvedConversationId = _conversationIdByListing[listingId];
@@ -300,16 +438,13 @@ class ChatRepository {
       _listingTitleByThread[listingId] = target.title;
     }
 
+    // Inserts the message and bumps lastMessageAt in one request.
     await _connector
-        .sendMessage(
+        .sendChatMessage(
           conversationId: resolvedConversationId,
           senderId: userId,
           content: content,
         )
-        .execute();
-
-    await _connector
-        .updateConversationTimestamp(id: resolvedConversationId)
         .execute();
 
     // Trigger in-app NEW_MESSAGE notification for the recipient
@@ -339,7 +474,8 @@ class ChatRepository {
       }
     }
 
-    await loadThread(listingId, conversationId: conversationId);
+    // Fetch only what is new (the sent message) instead of the full history.
+    await pollThread(listingId, conversationId: conversationId);
   }
 
   Future<String> uploadChatImage(String localPath) async {

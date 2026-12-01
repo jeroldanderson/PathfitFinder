@@ -9,13 +9,32 @@ import '../services/chat_repository.dart';
 import '../services/media_service.dart';
 
 class ChatController extends ChangeNotifier {
-  ChatController({ChatRepository? repository, MediaService? media})
-    : _repository = repository ?? ChatRepository(),
-      _media = media ?? MediaService();
+  ChatController({
+    ChatRepository? repository,
+    MediaService? media,
+    @visibleForTesting DateTime Function()? now,
+  }) : _repository = repository ?? ChatRepository(),
+       _media = media ?? MediaService(),
+       _now = now ?? DateTime.now;
 
   final ChatRepository _repository;
   final MediaService _media;
+  final DateTime Function() _now;
+
+  /// Adaptive chat polling: fast while a conversation is active, slower when
+  /// it goes quiet, and paused while the app is in the background.
+  static const activePollInterval = Duration(seconds: 4);
+  static const quietPollInterval = Duration(seconds: 10);
+  static const idlePollInterval = Duration(seconds: 30);
+  static const _activeWindow = Duration(seconds: 30);
+  static const _quietWindow = Duration(minutes: 2);
+
   Timer? _pollTimer;
+  int _pollGeneration = 0;
+  String? _openListingId;
+  String? _openConversationId;
+  late DateTime _lastActivity = _now();
+  bool _paused = false;
   bool _disposed = false;
   bool picking = false;
   bool loading = false;
@@ -68,28 +87,96 @@ class ChatController extends ChangeNotifier {
   }
 
   Future<void> openThread(String listingId, {String? conversationId}) async {
-    if (conversationId != null) {
-      await _repository.fetchConversations();
-    }
-    await _repository.loadThread(listingId, conversationId: conversationId);
-    if (!_disposed) notifyListeners();
+    _stopPolling();
+    final generation = _pollGeneration;
+    _openListingId = listingId;
+    _openConversationId = conversationId;
+    _paused = false;
+    _markActive();
 
-    _pollTimer?.cancel();
-    _pollTimer = Timer.periodic(const Duration(seconds: 4), (_) async {
-      if (_disposed) return;
-      try {
-        if (conversationId != null) {
-          await _repository.fetchConversations();
-        }
-        await _repository.loadThread(listingId, conversationId: conversationId);
-        if (!_disposed) notifyListeners();
-      } catch (_) {}
-    });
+    try {
+      if (conversationId != null) {
+        await _repository.fetchConversations();
+      }
+      await _repository.loadThread(listingId, conversationId: conversationId);
+    } finally {
+      // Even if the first load fails, polling retries (a poll with no cursor
+      // fetches the whole thread).
+      if (!_disposed && generation == _pollGeneration) {
+        notifyListeners();
+        _scheduleNextPoll(generation);
+      }
+    }
   }
 
   void closeThread() {
+    _stopPolling();
+    _openListingId = null;
+    _openConversationId = null;
+  }
+
+  /// Call when the app goes to the background; no requests are made until
+  /// [resumeThread].
+  void pauseThread() {
+    _paused = true;
     _pollTimer?.cancel();
     _pollTimer = null;
+  }
+
+  /// Call when the app returns to the foreground; checks right away.
+  void resumeThread() {
+    if (!_paused) return;
+    _paused = false;
+    if (_openListingId == null || _disposed) return;
+    _markActive();
+    unawaited(_poll(_pollGeneration));
+  }
+
+  @visibleForTesting
+  Duration get pollInterval {
+    final quietFor = _now().difference(_lastActivity);
+    if (quietFor < _activeWindow) return activePollInterval;
+    if (quietFor < _quietWindow) return quietPollInterval;
+    return idlePollInterval;
+  }
+
+  void _markActive() => _lastActivity = _now();
+
+  void _stopPolling() {
+    _pollGeneration++;
+    _pollTimer?.cancel();
+    _pollTimer = null;
+  }
+
+  void _scheduleNextPoll(int generation) {
+    _pollTimer?.cancel();
+    _pollTimer = null;
+    if (_disposed ||
+        _paused ||
+        generation != _pollGeneration ||
+        _openListingId == null) {
+      return;
+    }
+    // One-shot timer: the next poll is scheduled only after this one finishes,
+    // so slow networks never stack up overlapping requests.
+    _pollTimer = Timer(pollInterval, () => unawaited(_poll(generation)));
+  }
+
+  Future<void> _poll(int generation) async {
+    final listingId = _openListingId;
+    if (_disposed || _paused || generation != _pollGeneration) return;
+    if (listingId == null) return;
+    try {
+      final changed = await _repository.pollThread(
+        listingId,
+        conversationId: _openConversationId,
+      );
+      if (changed && !_disposed && generation == _pollGeneration) {
+        _markActive();
+        notifyListeners();
+      }
+    } catch (_) {}
+    _scheduleNextPoll(generation);
   }
 
   Future<void> send(
@@ -103,7 +190,16 @@ class ChatController extends ChangeNotifier {
       content: text.trim(),
       conversationId: conversationId,
     );
-    if (!_disposed) notifyListeners();
+    if (_disposed) return;
+    notifyListeners();
+    _restartPollingAfterActivity(listingId);
+  }
+
+  // Sending counts as activity: go back to fast polling for the open thread.
+  void _restartPollingAfterActivity(String listingId) {
+    if (_openListingId != listingId) return;
+    _markActive();
+    _scheduleNextPoll(_pollGeneration);
   }
 
   Future<String?> attach(String listingId, {String? conversationId}) async {
@@ -119,6 +215,7 @@ class ChatController extends ChangeNotifier {
           content: '[IMAGE]$url',
           conversationId: conversationId,
         );
+        if (!_disposed) _restartPollingAfterActivity(listingId);
       }
       return null;
     } catch (_) {

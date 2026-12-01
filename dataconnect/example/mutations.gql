@@ -151,38 +151,12 @@ mutation CreateConversation(
   )
 }
 
-# 9. Send a message inside a conversation
-mutation SendMessage(
-  $conversationId: UUID!
-  $senderId: UUID!
-  $content: String!
-) @auth(level: PUBLIC) {
-  message_insert(
-    data: {
-      conversationId: $conversationId
-      senderId: $senderId
-      content: $content
-      isRead: false
-    }
-  )
-}
-
 # 10. Bump conversation lastMessageAt when a new message is sent
 mutation UpdateConversationTimestamp($id: UUID!) @auth(level: PUBLIC) {
   conversation_update(
     id: $id
     data: {
       lastMessageAt_expr: "request.time"
-    }
-  )
-}
-
-# 11. Mark a message as read
-mutation MarkMessageRead($id: UUID!) @auth(level: PUBLIC) {
-  message_update(
-    id: $id
-    data: {
-      isRead: true
     }
   )
 }
@@ -242,12 +216,14 @@ mutation UpdateUserProfile(
   )
 }
 
+# Admin-only: verified sign-in with an email from kAdminEmails
+# (lib/screens/admin_verification_screen.dart). Keep both lists in sync.
 # 16. Approve or reject a user's UST ID / RegForm verification
 mutation ReviewVerificationSubmission(
   $userId: UUID!
   $submissionId: UUID!
   $status: VerificationStatus!
-) @auth(level: PUBLIC) {
+) @auth(expr: "auth.token.email_verified == true && auth.token.email in ['jonathandwayne.decastro.cics@ust.edu.ph', 'jeroldandre.deguzman.cics@ust.edu.ph', 'jaycee.delarosa.cics@ust.edu.ph', 'vincentelbert.venancio.cics@ust.edu.ph', 'johnmatthew.kong.cics@ust.edu.ph']") {
   user_update(
     id: $userId
     data: {
@@ -260,5 +236,38 @@ mutation ReviewVerificationSubmission(
       status: $status
       reviewedAt_expr: "request.time"
     }
+  )
+}
+# Send a message and bump the conversation's lastMessageAt in ONE request.
+mutation SendChatMessage(
+  $conversationId: UUID!
+  $senderId: UUID!
+  $content: String!
+) @auth(level: USER, insecureReason: "Signed-in chat participants send messages; matches the existing SendMessage mutation.") @transaction {
+  message_insert(
+    data: {
+      conversationId: $conversationId
+      senderId: $senderId
+      content: $content
+      isRead: false
+    }
+  )
+  conversation_update(
+    id: $conversationId
+    data: {
+      lastMessageAt_expr: "request.time"
+    }
+  )
+}
+
+# Mark every unread message from the other person as read in ONE request.
+mutation MarkConversationRead($conversationId: UUID!, $readerId: UUID!) @auth(level: USER, insecureReason: "Signed-in chat participants mark incoming messages read; matches the existing MarkMessageRead mutation.") {
+  message_updateMany(
+    where: {
+      conversationId: { eq: $conversationId }
+      senderId: { ne: $readerId }
+      isRead: { eq: false }
+    }
+    data: { isRead: true }
   )
 }

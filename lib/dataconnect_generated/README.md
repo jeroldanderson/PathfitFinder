@@ -21,47 +21,6 @@ ExampleConnector.instance.dataConnect.useDataConnectEmulator(host, port);
 You can also call queries and mutations by using the connector class.
 ## Queries
 
-### ListUsers
-#### Required Arguments
-```dart
-// No required arguments
-ExampleConnector.instance.listUsers().execute();
-```
-
-
-
-#### Return Type
-`execute()` returns a `QueryResult<ListUsersData, void>`
-```dart
-/// Result of an Operation Request (query/mutation).
-class OperationResult<Data, Variables> {
-  OperationResult(this.dataConnect, this.data, this.ref);
-  Data data;
-  OperationRef<Data, Variables> ref;
-  FirebaseDataConnect dataConnect;
-}
-
-/// Result of a query request. Created to hold extra variables in the future.
-class QueryResult<Data, Variables> extends OperationResult<Data, Variables> {
-  QueryResult(super.dataConnect, super.data, super.ref);
-}
-
-final result = await ExampleConnector.instance.listUsers();
-ListUsersData data = result.data;
-final ref = result.ref;
-```
-
-#### Getting the Ref
-Each builder returns an `execute` function, which is a helper function that creates a `Ref` object, and executes the underlying operation.
-An example of how to use the `Ref` object is shown below:
-```dart
-final ref = ExampleConnector.instance.listUsers().ref();
-ref.execute();
-
-ref.subscribe(...);
-```
-
-
 ### GetUserByEmail
 #### Required Arguments
 ```dart
@@ -105,47 +64,6 @@ String email = ...;
 final ref = ExampleConnector.instance.getUserByEmail(
   email: email,
 ).ref();
-ref.execute();
-
-ref.subscribe(...);
-```
-
-
-### GetAllListings
-#### Required Arguments
-```dart
-// No required arguments
-ExampleConnector.instance.getAllListings().execute();
-```
-
-
-
-#### Return Type
-`execute()` returns a `QueryResult<GetAllListingsData, void>`
-```dart
-/// Result of an Operation Request (query/mutation).
-class OperationResult<Data, Variables> {
-  OperationResult(this.dataConnect, this.data, this.ref);
-  Data data;
-  OperationRef<Data, Variables> ref;
-  FirebaseDataConnect dataConnect;
-}
-
-/// Result of a query request. Created to hold extra variables in the future.
-class QueryResult<Data, Variables> extends OperationResult<Data, Variables> {
-  QueryResult(super.dataConnect, super.data, super.ref);
-}
-
-final result = await ExampleConnector.instance.getAllListings();
-GetAllListingsData data = result.data;
-final ref = result.ref;
-```
-
-#### Getting the Ref
-Each builder returns an `execute` function, which is a helper function that creates a `Ref` object, and executes the underlying operation.
-An example of how to use the `Ref` object is shown below:
-```dart
-final ref = ExampleConnector.instance.getAllListings().ref();
 ref.execute();
 
 ref.subscribe(...);
@@ -699,6 +617,70 @@ Each builder returns an `execute` function, which is a helper function that crea
 An example of how to use the `Ref` object is shown below:
 ```dart
 final ref = ExampleConnector.instance.getPendingVerifications().ref();
+ref.execute();
+
+ref.subscribe(...);
+```
+
+
+### GetConversationUpdates
+#### Required Arguments
+```dart
+String conversationId = ...;
+Timestamp after = ...;
+String knownIds = ...;
+String senderId = ...;
+ExampleConnector.instance.getConversationUpdates(
+  conversationId: conversationId,
+  after: after,
+  knownIds: knownIds,
+  senderId: senderId,
+).execute();
+```
+
+
+
+#### Return Type
+`execute()` returns a `QueryResult<GetConversationUpdatesData, GetConversationUpdatesVariables>`
+```dart
+/// Result of an Operation Request (query/mutation).
+class OperationResult<Data, Variables> {
+  OperationResult(this.dataConnect, this.data, this.ref);
+  Data data;
+  OperationRef<Data, Variables> ref;
+  FirebaseDataConnect dataConnect;
+}
+
+/// Result of a query request. Created to hold extra variables in the future.
+class QueryResult<Data, Variables> extends OperationResult<Data, Variables> {
+  QueryResult(super.dataConnect, super.data, super.ref);
+}
+
+final result = await ExampleConnector.instance.getConversationUpdates(
+  conversationId: conversationId,
+  after: after,
+  knownIds: knownIds,
+  senderId: senderId,
+);
+GetConversationUpdatesData data = result.data;
+final ref = result.ref;
+```
+
+#### Getting the Ref
+Each builder returns an `execute` function, which is a helper function that creates a `Ref` object, and executes the underlying operation.
+An example of how to use the `Ref` object is shown below:
+```dart
+String conversationId = ...;
+Timestamp after = ...;
+String knownIds = ...;
+String senderId = ...;
+
+final ref = ExampleConnector.instance.getConversationUpdates(
+  conversationId: conversationId,
+  after: after,
+  knownIds: knownIds,
+  senderId: senderId,
+).ref();
 ref.execute();
 
 ref.subscribe(...);
@@ -1270,58 +1252,6 @@ ref.execute();
 ```
 
 
-### SendMessage
-#### Required Arguments
-```dart
-String conversationId = ...;
-String senderId = ...;
-String content = ...;
-ExampleConnector.instance.sendMessage(
-  conversationId: conversationId,
-  senderId: senderId,
-  content: content,
-).execute();
-```
-
-
-
-#### Return Type
-`execute()` returns a `OperationResult<SendMessageData, SendMessageVariables>`
-```dart
-/// Result of an Operation Request (query/mutation).
-class OperationResult<Data, Variables> {
-  OperationResult(this.dataConnect, this.data, this.ref);
-  Data data;
-  OperationRef<Data, Variables> ref;
-  FirebaseDataConnect dataConnect;
-}
-
-final result = await ExampleConnector.instance.sendMessage(
-  conversationId: conversationId,
-  senderId: senderId,
-  content: content,
-);
-SendMessageData data = result.data;
-final ref = result.ref;
-```
-
-#### Getting the Ref
-Each builder returns an `execute` function, which is a helper function that creates a `Ref` object, and executes the underlying operation.
-An example of how to use the `Ref` object is shown below:
-```dart
-String conversationId = ...;
-String senderId = ...;
-String content = ...;
-
-final ref = ExampleConnector.instance.sendMessage(
-  conversationId: conversationId,
-  senderId: senderId,
-  content: content,
-).ref();
-ref.execute();
-```
-
-
 ### UpdateConversationTimestamp
 #### Required Arguments
 ```dart
@@ -1358,48 +1288,6 @@ An example of how to use the `Ref` object is shown below:
 String id = ...;
 
 final ref = ExampleConnector.instance.updateConversationTimestamp(
-  id: id,
-).ref();
-ref.execute();
-```
-
-
-### MarkMessageRead
-#### Required Arguments
-```dart
-String id = ...;
-ExampleConnector.instance.markMessageRead(
-  id: id,
-).execute();
-```
-
-
-
-#### Return Type
-`execute()` returns a `OperationResult<MarkMessageReadData, MarkMessageReadVariables>`
-```dart
-/// Result of an Operation Request (query/mutation).
-class OperationResult<Data, Variables> {
-  OperationResult(this.dataConnect, this.data, this.ref);
-  Data data;
-  OperationRef<Data, Variables> ref;
-  FirebaseDataConnect dataConnect;
-}
-
-final result = await ExampleConnector.instance.markMessageRead(
-  id: id,
-);
-MarkMessageReadData data = result.data;
-final ref = result.ref;
-```
-
-#### Getting the Ref
-Each builder returns an `execute` function, which is a helper function that creates a `Ref` object, and executes the underlying operation.
-An example of how to use the `Ref` object is shown below:
-```dart
-String id = ...;
-
-final ref = ExampleConnector.instance.markMessageRead(
   id: id,
 ).ref();
 ref.execute();
@@ -1685,6 +1573,105 @@ final ref = ExampleConnector.instance.reviewVerificationSubmission(
   userId: userId,
   submissionId: submissionId,
   status: status,
+).ref();
+ref.execute();
+```
+
+
+### SendChatMessage
+#### Required Arguments
+```dart
+String conversationId = ...;
+String senderId = ...;
+String content = ...;
+ExampleConnector.instance.sendChatMessage(
+  conversationId: conversationId,
+  senderId: senderId,
+  content: content,
+).execute();
+```
+
+
+
+#### Return Type
+`execute()` returns a `OperationResult<SendChatMessageData, SendChatMessageVariables>`
+```dart
+/// Result of an Operation Request (query/mutation).
+class OperationResult<Data, Variables> {
+  OperationResult(this.dataConnect, this.data, this.ref);
+  Data data;
+  OperationRef<Data, Variables> ref;
+  FirebaseDataConnect dataConnect;
+}
+
+final result = await ExampleConnector.instance.sendChatMessage(
+  conversationId: conversationId,
+  senderId: senderId,
+  content: content,
+);
+SendChatMessageData data = result.data;
+final ref = result.ref;
+```
+
+#### Getting the Ref
+Each builder returns an `execute` function, which is a helper function that creates a `Ref` object, and executes the underlying operation.
+An example of how to use the `Ref` object is shown below:
+```dart
+String conversationId = ...;
+String senderId = ...;
+String content = ...;
+
+final ref = ExampleConnector.instance.sendChatMessage(
+  conversationId: conversationId,
+  senderId: senderId,
+  content: content,
+).ref();
+ref.execute();
+```
+
+
+### MarkConversationRead
+#### Required Arguments
+```dart
+String conversationId = ...;
+String readerId = ...;
+ExampleConnector.instance.markConversationRead(
+  conversationId: conversationId,
+  readerId: readerId,
+).execute();
+```
+
+
+
+#### Return Type
+`execute()` returns a `OperationResult<MarkConversationReadData, MarkConversationReadVariables>`
+```dart
+/// Result of an Operation Request (query/mutation).
+class OperationResult<Data, Variables> {
+  OperationResult(this.dataConnect, this.data, this.ref);
+  Data data;
+  OperationRef<Data, Variables> ref;
+  FirebaseDataConnect dataConnect;
+}
+
+final result = await ExampleConnector.instance.markConversationRead(
+  conversationId: conversationId,
+  readerId: readerId,
+);
+MarkConversationReadData data = result.data;
+final ref = result.ref;
+```
+
+#### Getting the Ref
+Each builder returns an `execute` function, which is a helper function that creates a `Ref` object, and executes the underlying operation.
+An example of how to use the `Ref` object is shown below:
+```dart
+String conversationId = ...;
+String readerId = ...;
+
+final ref = ExampleConnector.instance.markConversationRead(
+  conversationId: conversationId,
+  readerId: readerId,
 ).ref();
 ref.execute();
 ```

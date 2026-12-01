@@ -57,11 +57,16 @@ class RecordingMarketplaceRepository extends Fake
   @override
   Future<List<Listing>> fetchOwned() async => [...rows];
 
+  int detailsRequests = 0;
+
   @override
-  Future<Listing?> fetchDetails(String id) async => rows
-      .where((row) => row.id == id)
-      .firstOrNull
-      ?.copyWith(images: const ['assets/figma/8b601.png', 'another-photo']);
+  Future<Listing?> fetchDetails(String id) async {
+    detailsRequests++;
+    return rows
+        .where((row) => row.id == id)
+        .firstOrNull
+        ?.copyWith(images: const ['assets/figma/8b601.png', 'another-photo']);
+  }
 
   @override
   Future<Listing> createListing(Listing draft) async {
@@ -116,6 +121,17 @@ class RecordingChatRepository extends Fake implements ChatRepository {
   @override
   Future<void> loadThread(String listingId, {String? conversationId}) async {
     loadedConversationIds.add(conversationId);
+  }
+
+  int polls = 0;
+  bool nextPollChanges = false;
+
+  @override
+  Future<bool> pollThread(String listingId, {String? conversationId}) async {
+    polls++;
+    final changed = nextPollChanges;
+    nextPollChanges = false;
+    return changed;
   }
 
   @override
@@ -325,5 +341,83 @@ void main() {
     expect(edited.sold, isTrue);
     expect(edited.price, 160);
     editor.dispose();
+  });
+
+  test('Browse pages and listing details are reused briefly', () async {
+    final repository = RecordingMarketplaceRepository();
+    final market = MarketplaceController(repository: repository);
+    addTearDown(market.dispose);
+
+    await market.load();
+    await market.load(page: 1);
+    await market.load(page: 0);
+    expect(repository.requests, hasLength(2), reason: 'page 1 came from cache');
+    expect(market.browseListings.first.id, '0');
+
+    await market.load(page: 0, force: true);
+    expect(repository.requests, hasLength(3), reason: 'refresh skips cache');
+
+    await market.loadDetails('1');
+    await market.loadDetails('1');
+    expect(repository.detailsRequests, 1);
+
+    // Any listing change invalidates both caches.
+    await market.markSold('0');
+    await Future<void>.delayed(Duration.zero);
+    final afterMutation = repository.requests.length;
+    await market.load(page: 1);
+    expect(repository.requests.length, afterMutation + 1);
+    await market.loadDetails('1');
+    expect(repository.detailsRequests, 2);
+  });
+
+  testWidgets('chat polling slows down when quiet and stops when closed', (
+    tester,
+  ) async {
+    var now = DateTime(2026, 12, 1, 12);
+    final repository = RecordingChatRepository();
+    final chat = ChatController(repository: repository, now: () => now);
+    Future<void> advance(Duration d) async {
+      now = now.add(d);
+      await tester.pump(d);
+    }
+
+    await chat.openThread('listing-1', conversationId: 'conversation-1');
+    expect(chat.pollInterval, ChatController.activePollInterval);
+    await advance(ChatController.activePollInterval);
+    expect(repository.polls, 1);
+
+    // Quiet for over 30 s: polls every 10 s.
+    await advance(const Duration(seconds: 28));
+    final beforeQuiet = repository.polls;
+    expect(chat.pollInterval, ChatController.quietPollInterval);
+    await advance(const Duration(seconds: 10));
+    expect(repository.polls, beforeQuiet + 1);
+
+    // Quiet for over 2 minutes: polls every 30 s.
+    await advance(const Duration(minutes: 2));
+    expect(chat.pollInterval, ChatController.idlePollInterval);
+
+    // A new message brings fast polling back.
+    repository.nextPollChanges = true;
+    await advance(ChatController.idlePollInterval);
+    expect(chat.pollInterval, ChatController.activePollInterval);
+
+    // Backgrounded: no polling at all.
+    chat.pauseThread();
+    final paused = repository.polls;
+    await advance(const Duration(minutes: 5));
+    expect(repository.polls, paused);
+
+    // Foreground again: checks immediately.
+    chat.resumeThread();
+    await tester.pump();
+    expect(repository.polls, paused + 1);
+
+    chat.closeThread();
+    final closed = repository.polls;
+    await advance(const Duration(minutes: 5));
+    expect(repository.polls, closed);
+    chat.dispose();
   });
 }

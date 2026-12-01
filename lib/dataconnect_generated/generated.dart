@@ -20,11 +20,7 @@ part 'soft_delete_listing.dart';
 
 part 'create_conversation.dart';
 
-part 'send_message.dart';
-
 part 'update_conversation_timestamp.dart';
-
-part 'mark_message_read.dart';
 
 part 'create_notification.dart';
 
@@ -36,11 +32,11 @@ part 'update_user_profile.dart';
 
 part 'review_verification_submission.dart';
 
-part 'list_users.dart';
+part 'send_chat_message.dart';
+
+part 'mark_conversation_read.dart';
 
 part 'get_user_by_email.dart';
-
-part 'get_all_listings.dart';
 
 part 'get_browse_listings.dart';
 
@@ -61,6 +57,8 @@ part 'get_conversation_messages.dart';
 part 'get_user_notifications.dart';
 
 part 'get_pending_verifications.dart';
+
+part 'get_conversation_updates.dart';
 
 
 
@@ -526,18 +524,8 @@ class ExampleConnector {
   }
   
   
-  SendMessageVariablesBuilder sendMessage ({required String conversationId, required String senderId, required String content, }) {
-    return SendMessageVariablesBuilder(dataConnect, conversationId: conversationId,senderId: senderId,content: content,);
-  }
-  
-  
   UpdateConversationTimestampVariablesBuilder updateConversationTimestamp ({required String id, }) {
     return UpdateConversationTimestampVariablesBuilder(dataConnect, id: id,);
-  }
-  
-  
-  MarkMessageReadVariablesBuilder markMessageRead ({required String id, }) {
-    return MarkMessageReadVariablesBuilder(dataConnect, id: id,);
   }
   
   
@@ -566,18 +554,18 @@ class ExampleConnector {
   }
   
   
-  ListUsersVariablesBuilder listUsers () {
-    return ListUsersVariablesBuilder(dataConnect, );
+  SendChatMessageVariablesBuilder sendChatMessage ({required String conversationId, required String senderId, required String content, }) {
+    return SendChatMessageVariablesBuilder(dataConnect, conversationId: conversationId,senderId: senderId,content: content,);
+  }
+  
+  
+  MarkConversationReadVariablesBuilder markConversationRead ({required String conversationId, required String readerId, }) {
+    return MarkConversationReadVariablesBuilder(dataConnect, conversationId: conversationId,readerId: readerId,);
   }
   
   
   GetUserByEmailVariablesBuilder getUserByEmail ({required String email, }) {
     return GetUserByEmailVariablesBuilder(dataConnect, email: email,);
-  }
-  
-  
-  GetAllListingsVariablesBuilder getAllListings () {
-    return GetAllListingsVariablesBuilder(dataConnect, );
   }
   
   
@@ -628,6 +616,11 @@ class ExampleConnector {
   
   GetPendingVerificationsVariablesBuilder getPendingVerifications () {
     return GetPendingVerificationsVariablesBuilder(dataConnect, );
+  }
+  
+  
+  GetConversationUpdatesVariablesBuilder getConversationUpdates ({required String conversationId, required Timestamp after, required List<String> knownIds, required String senderId, }) {
+    return GetConversationUpdatesVariablesBuilder(dataConnect, conversationId: conversationId,after: after,knownIds: knownIds,senderId: senderId,);
   }
   
 

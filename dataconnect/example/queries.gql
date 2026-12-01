@@ -1,16 +1,3 @@
-# 1. Get all users
-query ListUsers @auth(level: PUBLIC) {
-  users {
-    id
-    email
-    fullName
-    role
-    collegeOrFaculty
-    batchYear
-    verificationStatus
-  }
-}
-
 # 2. Fetch a single user profile by UST email
 query GetUserByEmail($email: String!) @auth(level: PUBLIC) {
   users(where: { email: { eq: $email } }, limit: 1) {
@@ -22,41 +9,6 @@ query GetUserByEmail($email: String!) @auth(level: PUBLIC) {
     batchYear
     verificationStatus
     avatarUrl
-  }
-}
-
-# 3. Fetch all non-deleted listings with seller info and images
-query GetAllListings @auth(level: PUBLIC) {
-  listings(
-    where: { deletedAt: { isNull: true } }
-    orderBy: [{ createdAt: DESC }]
-  ) {
-    id
-    title
-    description
-    price
-    uniformType
-    size
-    setType
-    previousOwnerGender
-    hasAssignedNumber
-    condition
-    status
-    createdAt
-    seller {
-      id
-      email
-      fullName
-      collegeOrFaculty
-      verificationStatus
-      avatarUrl
-    }
-    images: listingImages_on_listing(orderBy: [{ displayOrder: ASC }]) {
-      id
-      imageUrl
-      isPrimary
-      displayOrder
-    }
   }
 }
 
@@ -292,8 +244,10 @@ query GetUserNotifications($userId: UUID!) @auth(level: PUBLIC) {
   }
 }
 
+# Admin-only: verified sign-in with an email from kAdminEmails
+# (lib/screens/admin_verification_screen.dart). Keep both lists in sync.
 # 8. Fetch all pending UST ID / RegForm verification submissions for admins
-query GetPendingVerifications @auth(level: PUBLIC) {
+query GetPendingVerifications @auth(expr: "auth.token.email_verified == true && auth.token.email in ['jonathandwayne.decastro.cics@ust.edu.ph', 'jeroldandre.deguzman.cics@ust.edu.ph', 'jaycee.delarosa.cics@ust.edu.ph', 'vincentelbert.venancio.cics@ust.edu.ph', 'johnmatthew.kong.cics@ust.edu.ph']") {
   verificationSubmissions(
     where: { status: { eq: PENDING } }
     orderBy: [{ submittedAt: ASC }]
@@ -309,5 +263,46 @@ query GetPendingVerifications @auth(level: PUBLIC) {
       collegeOrFaculty
       verificationStatus
     }
+  }
+}
+
+# Incremental chat polling: only messages from the last-seen second onward that
+# the phone does not already have, plus the newest of the caller's messages that
+# the other person has read (for "Seen" receipts). Both run as ONE request.
+# The cursor is a whole second because the Dart SDK's Timestamp.toJson mangles
+# fractions below 0.1 s; $knownIds filters out messages already on the phone.
+query GetConversationUpdates(
+  $conversationId: UUID!
+  $after: Timestamp!
+  $knownIds: [UUID!]!
+  $senderId: UUID!
+) @auth(level: USER, insecureReason: "Chat participants poll their own conversation; matches the existing chat queries.") {
+  newMessages: messages(
+    where: {
+      conversationId: { eq: $conversationId }
+      sentAt: { ge: $after }
+      id: { nin: $knownIds }
+    }
+    orderBy: [{ sentAt: ASC }]
+    limit: 100
+  ) {
+    id
+    content
+    isRead
+    sentAt
+    sender {
+      id
+    }
+  }
+  lastRead: messages(
+    where: {
+      conversationId: { eq: $conversationId }
+      senderId: { eq: $senderId }
+      isRead: { eq: true }
+    }
+    orderBy: [{ sentAt: DESC }]
+    limit: 1
+  ) {
+    sentAt
   }
 }

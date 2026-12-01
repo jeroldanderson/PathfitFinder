@@ -9,8 +9,8 @@ ExampleConnector.instance.UpdateListing(updateListingVariables).execute();
 ExampleConnector.instance.CreateListingHistory(createListingHistoryVariables).execute();
 ExampleConnector.instance.SoftDeleteListing(softDeleteListingVariables).execute();
 ExampleConnector.instance.CreateConversation(createConversationVariables).execute();
-ExampleConnector.instance.SendMessage(sendMessageVariables).execute();
 ExampleConnector.instance.UpdateConversationTimestamp(updateConversationTimestampVariables).execute();
+ExampleConnector.instance.CreateNotification(createNotificationVariables).execute();
 
 ```
 

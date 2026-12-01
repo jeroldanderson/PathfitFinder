@@ -409,7 +409,7 @@ class _MarketplaceScreenState extends State<MarketplaceScreen> {
       backgroundColor: Colors.white,
       onRefresh: () async {
         await Future.wait([
-          _market.load(),
+          _market.load(force: true),
           _chat.loadInbox(),
           _notifications.load(),
         ]);

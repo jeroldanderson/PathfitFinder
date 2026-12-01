@@ -5,6 +5,9 @@ import '../theme.dart';
 import '../widgets/shared.dart';
 
 /// Automatically gets access to the In-App Admin Verification Panel.
+// Keep in sync with the @auth email list on GetPendingVerifications and
+// ReviewVerificationSubmission in dataconnect/example/ — the server only lets
+// these (verified) emails see ID photos or approve verifications.
 const Set<String> kAdminEmails = {
   'jonathandwayne.decastro.cics@ust.edu.ph',
   'jeroldandre.deguzman.cics@ust.edu.ph',
