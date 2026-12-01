@@ -25,8 +25,6 @@ class MarketplaceScreen extends StatefulWidget {
 }
 
 class _MarketplaceScreenState extends State<MarketplaceScreen> {
-  static const _browsePageSize = 6;
-
   final _market = MarketplaceController();
   late final _chat = ChatController(
     repository: ChatRepository(lookupListing: _market.find),
@@ -35,7 +33,6 @@ class _MarketplaceScreenState extends State<MarketplaceScreen> {
   final _search = TextEditingController();
   Timer? _inboxPollTimer;
   int _tab = 0;
-  int _browsePage = 0;
   bool _isSelectingConversations = false;
   bool _isDeletingConversations = false;
   final Set<String> _selectedConversationIds = {};
@@ -61,18 +58,15 @@ class _MarketplaceScreenState extends State<MarketplaceScreen> {
     super.dispose();
   }
 
-  void _details(Listing listing) => Navigator.push(
+  void _details(String id) => Navigator.push(
     context,
     MaterialPageRoute<void>(
       builder: (_) =>
-          ListingDetailsScreen(id: listing.id, market: _market, chat: _chat),
+          ListingDetailsScreen(id: id, market: _market, chat: _chat),
     ),
   );
 
-  void _applyBrowseFilter(ListingFilter filter) {
-    _browsePage = 0;
-    _market.applyFilter(filter);
-  }
+  void _applyBrowseFilter(ListingFilter filter) => _market.applyFilter(filter);
 
   List<Widget> _activeFilterChips() {
     final filter = _market.filter;
@@ -138,7 +132,6 @@ class _MarketplaceScreenState extends State<MarketplaceScreen> {
       ),
       builder: (_) => FilterSheet(controller: _market),
     );
-    if (mounted) setState(() => _browsePage = 0);
   }
 
   void _sell() => Navigator.push(
@@ -406,17 +399,10 @@ class _MarketplaceScreenState extends State<MarketplaceScreen> {
   );
 
   Widget _browse() {
-    final listings = _market.results();
+    final pageListings = _market.browseListings;
+    final currentPage = _market.browsePage;
+    final firstIndex = currentPage * MarketplaceController.browsePageSize;
     final activeFilterChips = _activeFilterChips();
-    final pageCount =
-        (listings.length + _browsePageSize - 1) ~/ _browsePageSize;
-    final currentPage = pageCount == 0
-        ? 0
-        : (_browsePage >= pageCount ? pageCount - 1 : _browsePage);
-    final pageListings = listings
-        .skip(currentPage * _browsePageSize)
-        .take(_browsePageSize)
-        .toList();
 
     return RefreshIndicator(
       color: ink,
@@ -467,8 +453,7 @@ class _MarketplaceScreenState extends State<MarketplaceScreen> {
                                 setState(() => _tab = 3);
                                 _chat.loadInbox();
                               } else if (n.referenceId != null) {
-                                final listing = _market.find(n.referenceId!);
-                                if (listing != null) _details(listing);
+                                _details(n.referenceId!);
                               }
                             },
                           ),
@@ -508,10 +493,7 @@ class _MarketplaceScreenState extends State<MarketplaceScreen> {
                   child: TextField(
                     key: const Key('search'),
                     controller: _search,
-                    onChanged: (value) {
-                      _browsePage = 0;
-                      _market.search(value);
-                    },
+                    onChanged: _market.search,
                     style: const TextStyle(fontSize: 12),
                     decoration: const InputDecoration(
                       hintText: 'Search PATHFIT uniforms',
@@ -687,10 +669,8 @@ class _MarketplaceScreenState extends State<MarketplaceScreen> {
                 ),
                 TextButton(
                   onPressed: () {
-                    _browsePage = 0;
                     _search.clear();
-                    _market.search('');
-                    _market.applyFilter(const ListingFilter());
+                    _market.resetBrowse();
                   },
                   child: const Text(
                     'View all',
@@ -700,16 +680,29 @@ class _MarketplaceScreenState extends State<MarketplaceScreen> {
               ],
             ),
             const SizedBox(height: 6),
-            if (listings.isNotEmpty)
+            if (pageListings.isNotEmpty)
               Padding(
                 padding: const EdgeInsets.only(bottom: 8),
                 child: Text(
-                  'Showing ${currentPage * _browsePageSize + 1}–${currentPage * _browsePageSize + pageListings.length} of ${listings.length} ${listings.length == 1 ? 'uniform' : 'uniforms'}',
+                  'Showing ${firstIndex + 1}–${firstIndex + pageListings.length}',
                   style: const TextStyle(fontSize: 11, color: muted),
                 ),
               ),
-            _grid(pageListings),
-            if (pageCount > 1)
+            if (_market.browseLoading) const LinearProgressIndicator(),
+            if (_market.browseError case final message?)
+              Row(
+                children: [
+                  Expanded(child: Text(message)),
+                  TextButton(
+                    onPressed: _market.retryBrowse,
+                    child: const Text('Retry'),
+                  ),
+                ],
+              ),
+            if (pageListings.isNotEmpty ||
+                (!_market.browseLoading && _market.browseError == null))
+              _grid(pageListings),
+            if (currentPage > 0 || _market.hasNextBrowsePage)
               Padding(
                 padding: const EdgeInsets.only(top: 12, bottom: 8),
                 child: Row(
@@ -717,13 +710,13 @@ class _MarketplaceScreenState extends State<MarketplaceScreen> {
                   children: [
                     IconButton(
                       tooltip: 'Previous page',
-                      onPressed: currentPage == 0
+                      onPressed: currentPage == 0 || _market.browseLoading
                           ? null
-                          : () => setState(() => _browsePage = currentPage - 1),
+                          : () => _market.load(page: currentPage - 1),
                       icon: const Icon(Icons.chevron_left),
                     ),
                     Text(
-                      'Page ${currentPage + 1} of $pageCount',
+                      'Page ${currentPage + 1}',
                       style: const TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.w600,
@@ -731,9 +724,10 @@ class _MarketplaceScreenState extends State<MarketplaceScreen> {
                     ),
                     IconButton(
                       tooltip: 'Next page',
-                      onPressed: currentPage >= pageCount - 1
+                      onPressed:
+                          !_market.hasNextBrowsePage || _market.browseLoading
                           ? null
-                          : () => setState(() => _browsePage = currentPage + 1),
+                          : () => _market.load(page: currentPage + 1),
                       icon: const Icon(Icons.chevron_right),
                     ),
                   ],
@@ -773,7 +767,7 @@ class _MarketplaceScreenState extends State<MarketplaceScreen> {
                   child: ListingCard(
                     listing: l,
                     controller: _market,
-                    onTap: () => _details(l),
+                    onTap: () => _details(l.id),
                   ),
                 ),
               )
@@ -789,7 +783,13 @@ class _MarketplaceScreenState extends State<MarketplaceScreen> {
   Widget _saved() => RefreshIndicator(
     color: ink,
     backgroundColor: Colors.white,
-    onRefresh: _market.load,
+    onRefresh: () async {
+      try {
+        await _market.refreshSaved();
+      } catch (_) {
+        if (mounted) showNotice(context, 'Could not refresh saved uniforms.');
+      }
+    },
     child: PageBody(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,

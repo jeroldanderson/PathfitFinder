@@ -42,6 +42,16 @@ part 'get_user_by_email.dart';
 
 part 'get_all_listings.dart';
 
+part 'get_browse_listings.dart';
+
+part 'get_marketplace_user_id.dart';
+
+part 'get_own_listings.dart';
+
+part 'get_saved_listing_cards.dart';
+
+part 'get_listing_details.dart';
+
 part 'get_listing_by_id.dart';
 
 part 'get_user_conversations.dart';
@@ -53,6 +63,19 @@ part 'get_user_notifications.dart';
 part 'get_pending_verifications.dart';
 
 
+
+  enum OrderDirection {
+    
+      ASC,
+    
+      DESC,
+    
+  }
+  
+  OrderDirection orderDirectionDeserializer(dynamic data) {
+    return OrderDirection.values.byName(data);
+  }
+  
 
   enum ItemConditionType {
     
@@ -555,6 +578,31 @@ class ExampleConnector {
   
   GetAllListingsVariablesBuilder getAllListings () {
     return GetAllListingsVariablesBuilder(dataConnect, );
+  }
+  
+  
+  GetBrowseListingsVariablesBuilder getBrowseListings ({required int limit, required int offset, required String sportPrefix, required List<UniformType> legacySports, required String titleSearch, required String sportSearch, required List<UniformType> legacySearchSports, }) {
+    return GetBrowseListingsVariablesBuilder(dataConnect, limit: limit,offset: offset,sportPrefix: sportPrefix,legacySports: legacySports,titleSearch: titleSearch,sportSearch: sportSearch,legacySearchSports: legacySearchSports,);
+  }
+  
+  
+  GetMarketplaceUserIdVariablesBuilder getMarketplaceUserId () {
+    return GetMarketplaceUserIdVariablesBuilder(dataConnect, );
+  }
+  
+  
+  GetOwnListingsVariablesBuilder getOwnListings ({required int offset, }) {
+    return GetOwnListingsVariablesBuilder(dataConnect, offset: offset,);
+  }
+  
+  
+  GetSavedListingCardsVariablesBuilder getSavedListingCards ({required List<String> ids, }) {
+    return GetSavedListingCardsVariablesBuilder(dataConnect, ids: ids,);
+  }
+  
+  
+  GetListingDetailsVariablesBuilder getListingDetails ({required String id, }) {
+    return GetListingDetailsVariablesBuilder(dataConnect, id: id,);
   }
   
   

@@ -10,6 +10,77 @@ import 'package:pathfitfinder/models/chat_message.dart';
 import 'package:pathfitfinder/models/listing.dart';
 import 'package:pathfitfinder/services/auth_service.dart';
 import 'package:pathfitfinder/services/chat_repository.dart';
+import 'package:pathfitfinder/services/marketplace_repository.dart';
+
+Listing _uniform(String id, {bool sold = false}) => Listing(
+  id: id,
+  title: 'Basketball uniform $id',
+  price: 250,
+  sport: 'Basketball',
+  size: 'M',
+  wornBy: 'Male',
+  condition: 'Like new',
+  images: const ['assets/figma/8b601.png'],
+  owned: true,
+  sold: sold,
+);
+
+class RecordingMarketplaceRepository extends Fake
+    implements MarketplaceRepository {
+  final rows = [for (var i = 0; i < 9; i++) _uniform('$i')];
+  final requests =
+      <({int limit, int offset, ListingFilter filter, String search})>[];
+  final List<Completer<List<Listing>>> pending = [];
+  bool deferBrowse = false;
+
+  @override
+  Future<List<Listing>> fetchBrowse({
+    required int limit,
+    required int offset,
+    required ListingFilter filter,
+    required String search,
+  }) async {
+    requests.add((
+      limit: limit,
+      offset: offset,
+      filter: filter,
+      search: search,
+    ));
+    if (deferBrowse) {
+      final response = Completer<List<Listing>>();
+      pending.add(response);
+      return response.future;
+    }
+    return rows.where((row) => !row.sold).skip(offset).take(limit).toList();
+  }
+
+  @override
+  Future<List<Listing>> fetchOwned() async => [...rows];
+
+  @override
+  Future<Listing?> fetchDetails(String id) async => rows
+      .where((row) => row.id == id)
+      .firstOrNull
+      ?.copyWith(images: const ['assets/figma/8b601.png', 'another-photo']);
+
+  @override
+  Future<Listing> createListing(Listing draft) async {
+    rows.insert(0, draft);
+    return draft;
+  }
+
+  @override
+  Future<Listing> updateListing(Listing updated, {Listing? previous}) async {
+    rows[rows.indexWhere((row) => row.id == updated.id)] = updated;
+    return updated;
+  }
+
+  @override
+  Future<void> markAsSold(String listingId, {Listing? previous}) async {
+    final index = rows.indexWhere((row) => row.id == listingId);
+    rows[index] = rows[index].copyWith(sold: true);
+  }
+}
 
 class PendingAuthService implements AuthService {
   final completer = Completer<void>();
@@ -113,56 +184,90 @@ void main() {
     expect(auth.error, contains('not been signed in'));
     auth.dispose();
   });
-  test('marketplace filters, sorting, saved items and sold state', () {
-    final market = MarketplaceController();
-    expect(market.results().length, 4);
-    market.applyFilter(
-      const ListingFilter(
+  test(
+    'Browse sends offsets and keeps saved and owned listings separate',
+    () async {
+      final repository = RecordingMarketplaceRepository();
+      final market = MarketplaceController(repository: repository);
+      addTearDown(market.dispose);
+
+      await market.load();
+      expect(repository.requests.single.limit, 7);
+      expect(market.browseListings.map((listing) => listing.id), [
+        '0',
+        '1',
+        '2',
+        '3',
+        '4',
+        '5',
+      ]);
+      expect(market.hasNextBrowsePage, isTrue);
+      market.toggleSaved('0');
+
+      await market.load(page: 1);
+      expect(repository.requests.last.offset, 6);
+      expect(market.browseListings.map((listing) => listing.id), [
+        '6',
+        '7',
+        '8',
+      ]);
+      expect(market.hasNextBrowsePage, isFalse);
+      expect(market.saved.single.id, '0');
+      expect(market.details('0'), isNull);
+      expect((await market.loadDetails('0'))?.images, hasLength(2));
+      await market.loadOwned();
+      expect(market.ownedListings, hasLength(9));
+      await market.markSold('0');
+      expect(market.saved, isEmpty);
+      expect(market.ownedListings.first.sold, isTrue);
+      expect(market.details('0')?.sold, isTrue);
+    },
+  );
+
+  test(
+    'changing filters restarts Browse and ignores stale responses',
+    () async {
+      final repository = RecordingMarketplaceRepository()..deferBrowse = true;
+      final market = MarketplaceController(repository: repository);
+      addTearDown(market.dispose);
+      final previous = market.load(page: 1);
+      const filter = ListingFilter(
         sport: 'Basketball',
         sizes: {'M'},
-        number: 'With number',
         sort: 'Low to high',
-      ),
-    );
-    expect(market.results().map((l) => l.price), [150, 350]);
-    market.applyFilter(
-      const ListingFilter(
-        wornBy: 'Female',
-        condition: 'Good',
-        included: 'Complete set',
-      ),
-    );
-    expect(market.results().single.id, 'volleyball');
-    market.search('missing');
-    expect(market.results(), isEmpty);
-    market.search('');
-    market.toggleSaved('basketball');
-    expect(market.saved.single.id, 'basketball');
-    market.markSold('basketball');
-    expect(market.saved, isEmpty);
-    expect(market.find('basketball')!.sold, isTrue);
-    market.delete('volleyball');
-    expect(market.find('volleyball'), isNull);
-    market.dispose();
-  });
-  test('draft, publishing and editing preserve listing identity', () {
+      );
+      market.applyFilter(filter);
+      expect(repository.requests.last.offset, 0);
+      expect(repository.requests.last.filter, same(filter));
+      repository.pending.last.complete([_uniform('current')]);
+      await Future<void>.delayed(Duration.zero);
+      repository.pending.first.complete([_uniform('stale')]);
+      await previous;
+      expect(market.browseListings.single.id, 'current');
+      expect(market.browsePage, 0);
+    },
+  );
+
+  test('draft, publishing and editing preserve listing identity', () async {
     final editor = ListingEditorController();
     expect(editor.validatePhotos(), isFalse);
     editor.addSamplePhotos();
     editor.price = '250';
     editor.description = 'Used for one term.';
 
-    final market = MarketplaceController();
+    final market = MarketplaceController(
+      repository: RecordingMarketplaceRepository(),
+    );
     final draft = editor.buildListing();
     market.saveDraft(draft);
     final restored = ListingEditorController(initial: market.draft);
     expect(restored.images.length, 2);
     expect(restored.price, '250');
-    market.save(restored.buildListing());
+    await market.save(restored.buildListing());
     expect(market.draft, isNull);
-    market.save(draft.copyWith(price: 200));
+    await market.save(draft.copyWith(price: 200));
     expect(market.find(draft.id)!.price, 200);
-    expect(market.all.where((l) => l.id == draft.id).length, 1);
+    expect(market.ownedListings.where((l) => l.id == draft.id).length, 1);
     editor.dispose();
     restored.dispose();
     market.dispose();
@@ -212,8 +317,7 @@ void main() {
     chat.dispose();
   });
   test('editing price preserves a specific listing title and sold status', () {
-    final market = MarketplaceController();
-    final original = market.find('sold-shirt')!;
+    final original = _uniform('sold-shirt', sold: true);
     final editor = ListingEditorController(initial: original);
     editor.price = '160';
     final edited = editor.buildListing();
@@ -221,6 +325,5 @@ void main() {
     expect(edited.sold, isTrue);
     expect(edited.price, 160);
     editor.dispose();
-    market.dispose();
   });
 }

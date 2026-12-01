@@ -152,6 +152,322 @@ ref.subscribe(...);
 ```
 
 
+### GetBrowseListings
+#### Required Arguments
+```dart
+int limit = ...;
+int offset = ...;
+String sportPrefix = ...;
+UniformType legacySports = ...;
+String titleSearch = ...;
+String sportSearch = ...;
+UniformType legacySearchSports = ...;
+ExampleConnector.instance.getBrowseListings(
+  limit: limit,
+  offset: offset,
+  sportPrefix: sportPrefix,
+  legacySports: legacySports,
+  titleSearch: titleSearch,
+  sportSearch: sportSearch,
+  legacySearchSports: legacySearchSports,
+).execute();
+```
+
+#### Optional Arguments
+We return a builder for each query. For GetBrowseListings, we created `GetBrowseListingsBuilder`. For queries and mutations with optional parameters, we return a builder class.
+The builder pattern allows Data Connect to distinguish between fields that haven't been set and fields that have been set to null. A field can be set by calling its respective setter method like below:
+```dart
+class GetBrowseListingsVariablesBuilder {
+  ...
+   GetBrowseListingsVariablesBuilder priceOrder(OrderDirection? t) {
+   _priceOrder.value = t;
+   return this;
+  }
+  GetBrowseListingsVariablesBuilder sizes(List<UniformSizeType>? t) {
+   _sizes.value = t;
+   return this;
+  }
+  GetBrowseListingsVariablesBuilder gender(OwnerGenderType? t) {
+   _gender.value = t;
+   return this;
+  }
+  GetBrowseListingsVariablesBuilder numbered(bool? t) {
+   _numbered.value = t;
+   return this;
+  }
+  GetBrowseListingsVariablesBuilder condition(ItemConditionType? t) {
+   _condition.value = t;
+   return this;
+  }
+  GetBrowseListingsVariablesBuilder setTypes(List<UniformSetType>? t) {
+   _setTypes.value = t;
+   return this;
+  }
+
+  ...
+}
+ExampleConnector.instance.getBrowseListings(
+  limit: limit,
+  offset: offset,
+  sportPrefix: sportPrefix,
+  legacySports: legacySports,
+  titleSearch: titleSearch,
+  sportSearch: sportSearch,
+  legacySearchSports: legacySearchSports,
+)
+.priceOrder(priceOrder)
+.sizes(sizes)
+.gender(gender)
+.numbered(numbered)
+.condition(condition)
+.setTypes(setTypes)
+.execute();
+```
+
+#### Return Type
+`execute()` returns a `QueryResult<GetBrowseListingsData, GetBrowseListingsVariables>`
+```dart
+/// Result of an Operation Request (query/mutation).
+class OperationResult<Data, Variables> {
+  OperationResult(this.dataConnect, this.data, this.ref);
+  Data data;
+  OperationRef<Data, Variables> ref;
+  FirebaseDataConnect dataConnect;
+}
+
+/// Result of a query request. Created to hold extra variables in the future.
+class QueryResult<Data, Variables> extends OperationResult<Data, Variables> {
+  QueryResult(super.dataConnect, super.data, super.ref);
+}
+
+final result = await ExampleConnector.instance.getBrowseListings(
+  limit: limit,
+  offset: offset,
+  sportPrefix: sportPrefix,
+  legacySports: legacySports,
+  titleSearch: titleSearch,
+  sportSearch: sportSearch,
+  legacySearchSports: legacySearchSports,
+);
+GetBrowseListingsData data = result.data;
+final ref = result.ref;
+```
+
+#### Getting the Ref
+Each builder returns an `execute` function, which is a helper function that creates a `Ref` object, and executes the underlying operation.
+An example of how to use the `Ref` object is shown below:
+```dart
+int limit = ...;
+int offset = ...;
+String sportPrefix = ...;
+UniformType legacySports = ...;
+String titleSearch = ...;
+String sportSearch = ...;
+UniformType legacySearchSports = ...;
+
+final ref = ExampleConnector.instance.getBrowseListings(
+  limit: limit,
+  offset: offset,
+  sportPrefix: sportPrefix,
+  legacySports: legacySports,
+  titleSearch: titleSearch,
+  sportSearch: sportSearch,
+  legacySearchSports: legacySearchSports,
+).ref();
+ref.execute();
+
+ref.subscribe(...);
+```
+
+
+### GetMarketplaceUserId
+#### Required Arguments
+```dart
+// No required arguments
+ExampleConnector.instance.getMarketplaceUserId().execute();
+```
+
+
+
+#### Return Type
+`execute()` returns a `QueryResult<GetMarketplaceUserIdData, void>`
+```dart
+/// Result of an Operation Request (query/mutation).
+class OperationResult<Data, Variables> {
+  OperationResult(this.dataConnect, this.data, this.ref);
+  Data data;
+  OperationRef<Data, Variables> ref;
+  FirebaseDataConnect dataConnect;
+}
+
+/// Result of a query request. Created to hold extra variables in the future.
+class QueryResult<Data, Variables> extends OperationResult<Data, Variables> {
+  QueryResult(super.dataConnect, super.data, super.ref);
+}
+
+final result = await ExampleConnector.instance.getMarketplaceUserId();
+GetMarketplaceUserIdData data = result.data;
+final ref = result.ref;
+```
+
+#### Getting the Ref
+Each builder returns an `execute` function, which is a helper function that creates a `Ref` object, and executes the underlying operation.
+An example of how to use the `Ref` object is shown below:
+```dart
+final ref = ExampleConnector.instance.getMarketplaceUserId().ref();
+ref.execute();
+
+ref.subscribe(...);
+```
+
+
+### GetOwnListings
+#### Required Arguments
+```dart
+int offset = ...;
+ExampleConnector.instance.getOwnListings(
+  offset: offset,
+).execute();
+```
+
+
+
+#### Return Type
+`execute()` returns a `QueryResult<GetOwnListingsData, GetOwnListingsVariables>`
+```dart
+/// Result of an Operation Request (query/mutation).
+class OperationResult<Data, Variables> {
+  OperationResult(this.dataConnect, this.data, this.ref);
+  Data data;
+  OperationRef<Data, Variables> ref;
+  FirebaseDataConnect dataConnect;
+}
+
+/// Result of a query request. Created to hold extra variables in the future.
+class QueryResult<Data, Variables> extends OperationResult<Data, Variables> {
+  QueryResult(super.dataConnect, super.data, super.ref);
+}
+
+final result = await ExampleConnector.instance.getOwnListings(
+  offset: offset,
+);
+GetOwnListingsData data = result.data;
+final ref = result.ref;
+```
+
+#### Getting the Ref
+Each builder returns an `execute` function, which is a helper function that creates a `Ref` object, and executes the underlying operation.
+An example of how to use the `Ref` object is shown below:
+```dart
+int offset = ...;
+
+final ref = ExampleConnector.instance.getOwnListings(
+  offset: offset,
+).ref();
+ref.execute();
+
+ref.subscribe(...);
+```
+
+
+### GetSavedListingCards
+#### Required Arguments
+```dart
+String ids = ...;
+ExampleConnector.instance.getSavedListingCards(
+  ids: ids,
+).execute();
+```
+
+
+
+#### Return Type
+`execute()` returns a `QueryResult<GetSavedListingCardsData, GetSavedListingCardsVariables>`
+```dart
+/// Result of an Operation Request (query/mutation).
+class OperationResult<Data, Variables> {
+  OperationResult(this.dataConnect, this.data, this.ref);
+  Data data;
+  OperationRef<Data, Variables> ref;
+  FirebaseDataConnect dataConnect;
+}
+
+/// Result of a query request. Created to hold extra variables in the future.
+class QueryResult<Data, Variables> extends OperationResult<Data, Variables> {
+  QueryResult(super.dataConnect, super.data, super.ref);
+}
+
+final result = await ExampleConnector.instance.getSavedListingCards(
+  ids: ids,
+);
+GetSavedListingCardsData data = result.data;
+final ref = result.ref;
+```
+
+#### Getting the Ref
+Each builder returns an `execute` function, which is a helper function that creates a `Ref` object, and executes the underlying operation.
+An example of how to use the `Ref` object is shown below:
+```dart
+String ids = ...;
+
+final ref = ExampleConnector.instance.getSavedListingCards(
+  ids: ids,
+).ref();
+ref.execute();
+
+ref.subscribe(...);
+```
+
+
+### GetListingDetails
+#### Required Arguments
+```dart
+String id = ...;
+ExampleConnector.instance.getListingDetails(
+  id: id,
+).execute();
+```
+
+
+
+#### Return Type
+`execute()` returns a `QueryResult<GetListingDetailsData, GetListingDetailsVariables>`
+```dart
+/// Result of an Operation Request (query/mutation).
+class OperationResult<Data, Variables> {
+  OperationResult(this.dataConnect, this.data, this.ref);
+  Data data;
+  OperationRef<Data, Variables> ref;
+  FirebaseDataConnect dataConnect;
+}
+
+/// Result of a query request. Created to hold extra variables in the future.
+class QueryResult<Data, Variables> extends OperationResult<Data, Variables> {
+  QueryResult(super.dataConnect, super.data, super.ref);
+}
+
+final result = await ExampleConnector.instance.getListingDetails(
+  id: id,
+);
+GetListingDetailsData data = result.data;
+final ref = result.ref;
+```
+
+#### Getting the Ref
+Each builder returns an `execute` function, which is a helper function that creates a `Ref` object, and executes the underlying operation.
+An example of how to use the `Ref` object is shown below:
+```dart
+String id = ...;
+
+final ref = ExampleConnector.instance.getListingDetails(
+  id: id,
+).ref();
+ref.execute();
+
+ref.subscribe(...);
+```
+
+
 ### GetListingById
 #### Required Arguments
 ```dart

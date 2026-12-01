@@ -196,7 +196,7 @@ class _FilterSheetState extends State<FilterSheet> {
                 const SizedBox(width: 12),
                 Expanded(
                   child: PrimaryButton(
-                    'Show ${widget.controller.results(using: _filter).length} uniforms',
+                    'Show uniforms',
                     onPressed: () {
                       widget.controller.applyFilter(_filter);
                       Navigator.pop(context);

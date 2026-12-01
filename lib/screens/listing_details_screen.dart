@@ -30,6 +30,32 @@ class ListingDetailsScreen extends StatefulWidget {
 class _ListingDetailsScreenState extends State<ListingDetailsScreen> {
   int _photo = 0;
   String? _listingActionInProgress;
+  bool _detailsLoading = true;
+  bool _detailsFailed = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadListing();
+  }
+
+  Future<void> _loadListing() async {
+    try {
+      await widget.market.loadDetails(widget.id);
+    } catch (_) {
+      if (mounted) setState(() => _detailsFailed = true);
+    } finally {
+      if (mounted) setState(() => _detailsLoading = false);
+    }
+  }
+
+  void _retryListing() {
+    setState(() {
+      _detailsLoading = true;
+      _detailsFailed = false;
+    });
+    _loadListing();
+  }
 
   Future<void> _runListingAction(
     String listingId,
@@ -216,7 +242,20 @@ class _ListingDetailsScreenState extends State<ListingDetailsScreen> {
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: widget.market,
     builder: (context, _) {
-      final listing = widget.market.find(widget.id);
+      if (_detailsLoading || _detailsFailed) {
+        return Scaffold(
+          appBar: AppBar(title: const Text('Listing details')),
+          body: Center(
+            child: _detailsFailed
+                ? TextButton(
+                    onPressed: _retryListing,
+                    child: const Text('Could not load listing. Retry'),
+                  )
+                : const CircularProgressIndicator(),
+          ),
+        );
+      }
+      final listing = widget.market.details(widget.id);
       if (listing == null) {
         return Scaffold(
           appBar: AppBar(title: const Text('Listing removed')),

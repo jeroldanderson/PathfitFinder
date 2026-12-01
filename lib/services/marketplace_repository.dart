@@ -21,69 +21,205 @@ class MarketplaceRepository {
   final fb_auth.FirebaseAuth _auth;
   final NotificationService _notifications;
 
-  final List<Listing> listings = [];
-  String? _cachedUserId;
   String? _cachedUserEmail;
+  Future<String?>? _userIdRequest;
 
-  Future<String> _requireCurrentUserId() async {
+  Future<String?> _currentUserId() async {
     final email = _auth.currentUser?.email?.trim().toLowerCase();
-    if (email == null || email.isEmpty) {
-      throw StateError('You must be logged in to manage listings.');
+    if (email == null || email.isEmpty) return null;
+    if (_cachedUserEmail != email || _userIdRequest == null) {
+      _cachedUserEmail = email;
+      _userIdRequest = _connector.getMarketplaceUserId().execute().then(
+        (result) => result.data.users.firstOrNull?.id,
+      );
     }
-    if (_cachedUserId != null && _cachedUserEmail == email) {
-      return _cachedUserId!;
+    final request = _userIdRequest;
+    try {
+      final id = await request;
+      if (id == null && identical(_userIdRequest, request)) {
+        _userIdRequest = null;
+      }
+      return id;
+    } catch (_) {
+      if (identical(_userIdRequest, request)) _userIdRequest = null;
+      rethrow;
     }
-    final res = await _connector.getUserByEmail(email: email).execute();
-    if (res.data.users.isEmpty) {
-      throw StateError('User profile not found in database.');
-    }
-    _cachedUserEmail = email;
-    _cachedUserId = res.data.users.first.id;
-    return _cachedUserId!;
   }
 
-  /// Fetches all non-deleted listings from Data Connect and refreshes [listings].
-  Future<List<Listing>> fetchAll() async {
-    final currentEmail = _auth.currentUser?.email?.trim().toLowerCase();
-    final res = await _connector.getAllListings().execute();
+  Future<String> _requireCurrentUserId() async {
+    final id = await _currentUserId();
+    if (id != null) return id;
+    throw StateError(
+      _auth.currentUser == null
+          ? 'You must be logged in to manage listings.'
+          : 'User profile not found in database.',
+    );
+  }
 
-    listings
-      ..clear()
-      ..addAll(
-        res.data.listings.map((row) {
-          final imageUrls = row.images.map((img) => img.imageUrl).toList();
-          final (decodedSport, cleanDescription) = _decodeSportAndDescription(
-            row.description,
-            row.uniformType,
-          );
-          return Listing(
-            id: row.id,
-            title: row.title,
-            price: row.price.round(),
-            sport: decodedSport,
-            size: _sizeFromEnum(row.size),
-            wornBy: _genderFromEnum(row.previousOwnerGender),
-            condition: _conditionFromEnum(row.condition),
-            images: imageUrls.isEmpty
-                ? const ['assets/figma/8b601.png']
-                : imageUrls,
-            number: row.hasAssignedNumber ? 'Numbered' : '',
-            included: _setTypeFromEnum(row.setType),
-            description: cleanDescription,
-            sellerName: row.seller.fullName,
-            sellerCollege: row.seller.collegeOrFaculty ?? '',
-            sellerAvatarUrl: row.seller.avatarUrl,
-            sellerVerified:
-                row.seller.verificationStatus.stringValue == 'VERIFIED',
-            owned:
-                currentEmail != null &&
-                row.seller.email.trim().toLowerCase() == currentEmail,
-            sold: row.status.stringValue == 'SOLD',
-            reserved: row.status.stringValue == 'RESERVED',
-          );
-        }),
+  Future<List<Listing>> fetchBrowse({
+    required int limit,
+    required int offset,
+    required ListingFilter filter,
+    required String search,
+  }) async {
+    final userId = await _currentUserId();
+    final term = String.fromCharCodes(search.runes.take(150));
+    final escapedLike = term
+        .replaceAll(r'\', r'\\')
+        .replaceAll('%', r'\%')
+        .replaceAll('_', r'\_');
+    final lowercaseTerm = term.toLowerCase();
+
+    // Older rows may lack the exact sport prefix used by newer listings.
+    final request = _connector.getBrowseListings(
+      limit: limit,
+      offset: offset,
+      sportPrefix: filter.sport == 'All sports' ? '' : '[${filter.sport}]',
+      legacySports: UniformType.values
+          .where(
+            (type) =>
+                filter.sport == 'All sports' ||
+                _sportFromEnum(Known(type)) == filter.sport,
+          )
+          .toList(),
+      titleSearch: '%$escapedLike%',
+      sportSearch: r'^\[[^]]*' + RegExp.escape(term) + r'[^]]*\]',
+      legacySearchSports: UniformType.values
+          .where(
+            (type) =>
+                _sportFromEnum(Known(type))
+                    .toLowerCase()
+                    .contains(lowercaseTerm),
+          )
+          .toList(),
+    );
+    switch (filter.sort) {
+      case 'Low to high':
+        request.priceOrder(OrderDirection.ASC);
+      case 'High to low':
+        request.priceOrder(OrderDirection.DESC);
+    }
+    if (filter.sizes.isNotEmpty) {
+      request.sizes(filter.sizes.map(_sizeToEnum).toList());
+    }
+    if (filter.wornBy != 'Any') request.gender(_genderToEnum(filter.wornBy));
+    if (filter.number != 'Any') {
+      request.numbered(filter.number == 'With number');
+    }
+    if (filter.condition != 'Any') {
+      request.condition(_conditionToEnum(filter.condition));
+    }
+    switch (filter.included) {
+      case 'Any':
+        break;
+      case 'Separates':
+        request.setTypes([UniformSetType.TOP_ONLY, UniformSetType.BOTTOM_ONLY]);
+      default:
+        request.setTypes([_setTypeToEnum(filter.included)]);
+    }
+    final result = await request.execute();
+    return result.data.listings
+        .map(
+          (row) => _readListing(
+            row.toJson(),
+            row.cover.map((i) => i.imageUrl),
+            owned: userId != null && row.seller.id == userId,
+          ),
+        )
+        .toList();
+  }
+
+  Future<List<Listing>> fetchOwned() async {
+    if (_auth.currentUser == null) return const [];
+    final listings = <Listing>[];
+    const limit = 50;
+    for (var offset = 0; ; offset += limit) {
+      final result = await _connector.getOwnListings(offset: offset).execute();
+      final rows = result.data.listings;
+      listings.addAll(
+        rows.map(
+          (row) => _readListing(
+            row.toJson(),
+            row.profileCover.map((image) => image.imageUrl),
+            owned: true,
+          ),
+        ),
       );
-    return List.unmodifiable(listings);
+      if (rows.length < limit) return listings;
+    }
+  }
+
+  Future<List<Listing>> fetchSaved(List<String> ids) async {
+    if (ids.isEmpty) return const [];
+    final userId = await _currentUserId();
+    final listings = <Listing>[];
+    for (var offset = 0; offset < ids.length; offset += 50) {
+      final result = await _connector
+          .getSavedListingCards(ids: ids.skip(offset).take(50).toList())
+          .execute();
+      listings.addAll(
+        result.data.listings.map(
+          (row) => _readListing(
+            row.toJson(),
+            row.savedCover.map((image) => image.imageUrl),
+            owned: userId != null && row.seller.id == userId,
+          ),
+        ),
+      );
+    }
+    return listings;
+  }
+
+  Future<Listing?> fetchDetails(String id) async {
+    final userId = await _currentUserId();
+    final result = await _connector.getListingDetails(id: id).execute();
+    final row = result.data.listings.firstOrNull;
+    if (row == null) return null;
+    return _readListing(
+      row.toJson(),
+      row.gallery.map((image) => image.imageUrl),
+      owned: userId != null && row.seller.id == userId,
+      avatarUrl: row.sellerDetails.avatarUrl,
+    );
+  }
+
+  Listing _readListing(
+    Map<String, dynamic> row,
+    Iterable<String> images, {
+    required bool owned,
+    String? avatarUrl,
+  }) {
+    final seller = row['seller'] as Map<String, dynamic>;
+    final (sport, description) = _decodeSportAndDescription(
+      row['description'] as String?,
+      uniformTypeDeserializer(row['uniformType']),
+    );
+    return Listing(
+      id: row['id'] as String,
+      title: row['title'] as String,
+      price: (row['price'] as num).round(),
+      sport: sport,
+      size: _sizeFromEnum(uniformSizeTypeDeserializer(row['size'])),
+      wornBy: _genderFromEnum(
+        ownerGenderTypeDeserializer(row['previousOwnerGender']),
+      ),
+      condition: _conditionFromEnum(
+        itemConditionTypeDeserializer(row['condition']),
+      ),
+      images: images.isEmpty
+          ? const ['assets/figma/8b601.png']
+          : images.toList(),
+      number: row['hasAssignedNumber'] == true ? 'Numbered' : '',
+      included: _setTypeFromEnum(uniformSetTypeDeserializer(row['setType'])),
+      description: description,
+      sellerName: seller['fullName'] as String,
+      sellerCollege: (seller['collegeOrFaculty'] as String?) ?? '',
+      sellerAvatarUrl: avatarUrl,
+      sellerVerified: seller['verificationStatus'] == 'VERIFIED',
+      owned: owned,
+      sold: row['status'] == 'SOLD',
+      reserved: row['status'] == 'RESERVED',
+    );
   }
 
   /// Creates a new listing in Data Connect and uploads local photos to Storage.
@@ -142,7 +278,6 @@ class MarketplaceRepository {
       sold: false,
       reserved: false,
     );
-    listings.insert(0, saved);
     return saved;
   }
 
@@ -216,23 +351,12 @@ class MarketplaceRepository {
       }
     }
 
-    final saved = updated.copyWith(images: finalImages);
-    final idx = listings.indexWhere((l) => l.id == saved.id);
-    if (idx >= 0) {
-      listings[idx] = saved;
-    }
-    return saved;
+    return updated.copyWith(images: finalImages);
   }
 
-  Future<void> markAsSold(String listingId) async {
+  Future<void> markAsSold(String listingId, {Listing? previous}) async {
     final userId = await _requireCurrentUserId();
-    String oldStatus = 'AVAILABLE';
-    for (final listing in listings) {
-      if (listing.id == listingId && listing.reserved) {
-        oldStatus = 'RESERVED';
-        break;
-      }
-    }
+    final oldStatus = previous?.reserved == true ? 'RESERVED' : 'AVAILABLE';
     await _connector
         .updateListing(id: listingId)
         .status(ListingStatus.SOLD)
@@ -248,15 +372,12 @@ class MarketplaceRepository {
         .newValue('SOLD')
         .execute();
 
-    final idx = listings.indexWhere((l) => l.id == listingId);
-    if (idx >= 0) {
-      final soldListing = listings[idx].copyWith(sold: true, reserved: false);
-      listings[idx] = soldListing;
+    if (previous != null) {
       await _notifyInterestedBuyers(
         sellerId: userId,
         listingId: listingId,
         type: NotificationType.LISTING_SOLD,
-        title: '${soldListing.title} was marked as sold',
+        title: '${previous.title} was marked as sold',
         body: 'This uniform has found a new home.',
       );
     }
@@ -278,11 +399,6 @@ class MarketplaceRepository {
         .oldValue('AVAILABLE')
         .newValue('RESERVED')
         .execute();
-
-    final idx = listings.indexWhere((l) => l.id == listingId);
-    if (idx >= 0) {
-      listings[idx] = listings[idx].copyWith(sold: false, reserved: true);
-    }
   }
 
   Future<void> markAvailable(String listingId) async {
@@ -301,16 +417,10 @@ class MarketplaceRepository {
         .oldValue('RESERVED')
         .newValue('AVAILABLE')
         .execute();
-
-    final idx = listings.indexWhere((l) => l.id == listingId);
-    if (idx >= 0) {
-      listings[idx] = listings[idx].copyWith(sold: false, reserved: false);
-    }
   }
 
   Future<void> softDelete(String listingId) async {
     await _connector.softDeleteListing(id: listingId).execute();
-    listings.removeWhere((l) => l.id == listingId);
   }
 
   Future<void> _notifyInterestedBuyers({

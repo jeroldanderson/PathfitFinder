@@ -40,9 +40,36 @@ class _ProfileScreenState extends State<ProfileScreen> {
   void initState() {
     super.initState();
     _loadProfile();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) widget.market.loadOwned();
+    });
   }
 
   String? _listingActionInProgress;
+
+  Future<void> _editListing(String id) =>
+      _runListingAction(id, 'edit', () async {
+        try {
+          final listing = await widget.market.loadDetails(id);
+          if (!mounted) return;
+          if (listing == null) {
+            showNotice(context, 'This listing is no longer available.');
+            await widget.market.loadOwned();
+            return;
+          }
+          await Navigator.push<void>(
+            context,
+            MaterialPageRoute<void>(
+              builder: (_) =>
+                  SellScreen(market: widget.market, existing: listing),
+            ),
+          );
+        } catch (_) {
+          if (mounted) {
+            showNotice(context, 'Could not load listing photos. Try again.');
+          }
+        }
+      });
 
   Future<void> _runListingAction(
     String listingId,
@@ -229,7 +256,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
         });
         showNotice(context, 'Profile details updated.');
       }
-      await widget.market.load();
+      await widget.market.loadOwned();
     } catch (_) {
       if (mounted) {
         showNotice(context, 'Could not save profile changes. Try again.');
@@ -262,7 +289,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
         setState(() => _avatarUrl = dataUri);
         showNotice(context, 'Profile picture updated.');
       }
-      await widget.market.load();
+      await widget.market.loadOwned();
     } catch (_) {
       if (mounted) {
         showNotice(context, 'Could not update profile picture. Try again.');
@@ -376,7 +403,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final all = widget.market.all.where((l) => l.owned).toList();
+    final all = widget.market.ownedListings;
     final listings = all.where((l) {
       switch (_listingStatus) {
         case 'reserved':
@@ -511,7 +538,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   ),
                 );
                 await _loadProfile();
-                await widget.market.load();
+                await widget.market.loadOwned();
               },
               child: Container(
                 width: double.infinity,
@@ -593,7 +620,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
             ),
           ),
           const SizedBox(height: 16),
-          if (listings.isEmpty)
+          if (widget.market.ownedLoading && all.isEmpty)
+            const Center(child: CircularProgressIndicator())
+          else if (widget.market.ownedError case final message?)
+            TextButton(onPressed: widget.market.loadOwned, child: Text(message))
+          else if (listings.isEmpty)
             const Padding(
               padding: EdgeInsets.all(24),
               child: Text('No listings here yet.'),
@@ -683,17 +714,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                     borderRadius: BorderRadius.circular(12),
                                   ),
                                 ),
-                                onPressed: widget.market.loading
+                                onPressed:
+                                    widget.market.loading ||
+                                        _listingActionInProgress != null
                                     ? null
-                                    : () => Navigator.push(
-                                        context,
-                                        MaterialPageRoute<void>(
-                                          builder: (_) => SellScreen(
-                                            market: widget.market,
-                                            existing: l,
-                                          ),
-                                        ),
-                                      ),
+                                    : () => _editListing(l.id),
                                 child: const Text('Edit'),
                               ),
                             ),

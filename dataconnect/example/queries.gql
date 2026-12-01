@@ -60,6 +60,145 @@ query GetAllListings @auth(level: PUBLIC) {
   }
 }
 
+# Browse requests six cards plus one row to detect a next page.
+query GetBrowseListings(
+  $limit: Int!
+  $offset: Int!
+  $priceOrder: OrderDirection
+  $sizes: [UniformSizeType!]
+  $gender: OwnerGenderType
+  $numbered: Boolean
+  $condition: ItemConditionType
+  $setTypes: [UniformSetType!]
+  $sportPrefix: String!
+  $legacySports: [UniformType!]!
+  $titleSearch: String!
+  $sportSearch: String!
+  $legacySearchSports: [UniformType!]!
+) @auth(expr: "vars.limit > 0 && vars.limit <= 7 && vars.offset >= 0 && size(vars.sportSearch) <= 330 && size(vars.titleSearch) <= 330 && vars.sportSearch.matches(\"^\\\\^\\\\\\\\\\\\[\\\\[\\\\^\\\\]\\\\]\\\\*(?:[^\\\\\\\\.^$*+?()[\\\\]{}|]|\\\\\\\\[\\\\\\\\.^$*+?()[\\\\]{}|])*\\\\[\\\\^\\\\]\\\\]\\\\*\\\\\\\\\\\\]$\")", insecureReason: "Guests can browse available listings. The response contains only public listing fields and at most seven covers.") {
+  listings(
+    where: {
+      _and: [
+        {
+          deletedAt: { isNull: true }
+          status: { eq: AVAILABLE }
+          size: { in: $sizes }
+          previousOwnerGender: { eq: $gender }
+          hasAssignedNumber: { eq: $numbered }
+          condition: { eq: $condition }
+          setType: { in: $setTypes }
+        }
+        { _or: [
+          { description: { startsWith: $sportPrefix } }
+          { _and: [
+            { uniformType: { in: $legacySports } }
+            { _or: [
+              { description: { isNull: true } }
+              { _not: { description: { pattern: { regex: "^\\[[^]]+\\]" } } } }
+            ] }
+          ] }
+        ] }
+        { _or: [
+          { title: { pattern: { like: $titleSearch, ignoreCase: true } } }
+          { description: { pattern: { regex: $sportSearch, ignoreCase: true } } }
+          { _and: [
+            { uniformType: { in: $legacySearchSports } }
+            { _or: [
+              { description: { isNull: true } }
+              { _not: { description: { pattern: { regex: "^\\[[^]]+\\]" } } } }
+            ] }
+          ] }
+        ] }
+      ]
+    },
+    orderBy: [{ price: $priceOrder }, { createdAt: DESC }, { id: DESC }],
+    limit: $limit,
+    offset: $offset
+  ) {
+    id
+    title
+    description
+    price
+    uniformType
+    size
+    setType
+    previousOwnerGender
+    hasAssignedNumber
+    condition
+    status
+    seller { id fullName collegeOrFaculty verificationStatus }
+    cover: listingImages_on_listing(orderBy: [{ isPrimary: DESC }, { displayOrder: ASC }, { id: ASC }], limit: 1) { imageUrl }
+  }
+}
+
+query GetMarketplaceUserId @auth(level: USER_EMAIL_VERIFIED, insecureReason: "Returns only the signed-in user's own marketplace ID via their verified email.") {
+  users(where: { email: { eq_expr: "auth.token.email" } }, limit: 1) { id }
+}
+
+query GetOwnListings($offset: Int!) @auth(level: USER_EMAIL_VERIFIED, insecureReason: "Only listings with the signed-in user's verified email are returned.") {
+  listings(
+    where: { deletedAt: { isNull: true }, seller: { email: { eq_expr: "auth.token.email" } } },
+    orderBy: [{ createdAt: DESC }, { id: DESC }],
+    limit: 50,
+    offset: $offset
+  ) {
+    id
+    title
+    description
+    price
+    uniformType
+    size
+    setType
+    previousOwnerGender
+    hasAssignedNumber
+    condition
+    status
+    seller { id fullName collegeOrFaculty verificationStatus }
+    profileCover: listingImages_on_listing(orderBy: [{ isPrimary: DESC }, { displayOrder: ASC }, { id: ASC }], limit: 1) { imageUrl }
+  }
+}
+
+query GetSavedListingCards($ids: [UUID!]!) @auth(expr: "size(vars.ids) <= 50", insecureReason: "Guest and signed-in Saved views only fetch public, available listings for the provided IDs.") {
+  listings(
+    where: { id: { in: $ids }, deletedAt: { isNull: true }, status: { eq: AVAILABLE } },
+    orderBy: [{ createdAt: DESC }, { id: DESC }],
+    limit: 50
+  ) {
+    id
+    title
+    description
+    price
+    uniformType
+    size
+    setType
+    previousOwnerGender
+    hasAssignedNumber
+    condition
+    status
+    seller { id fullName collegeOrFaculty verificationStatus }
+    savedCover: listingImages_on_listing(orderBy: [{ isPrimary: DESC }, { displayOrder: ASC }, { id: ASC }], limit: 1) { imageUrl }
+  }
+}
+
+query GetListingDetails($id: UUID!) @auth(level: PUBLIC, insecureReason: "Returns a single non-deleted listing's public details and photographs for marketplace navigation.") {
+  listings(where: { id: { eq: $id }, deletedAt: { isNull: true } }, limit: 1) {
+    id
+    title
+    description
+    price
+    uniformType
+    size
+    setType
+    previousOwnerGender
+    hasAssignedNumber
+    condition
+    status
+    seller { id fullName collegeOrFaculty verificationStatus }
+    sellerDetails: seller { avatarUrl }
+    gallery: listingImages_on_listing(orderBy: [{ isPrimary: DESC }, { displayOrder: ASC }, { id: ASC }]) { imageUrl }
+  }
+}
+
 # 4. Lightweight single-listing lookup for starting a chat (no Base64 images)
 query GetListingById($id: UUID!) @auth(level: PUBLIC) {
   listing(id: $id) {

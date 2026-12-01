@@ -29,6 +29,9 @@ class _EmailVerificationScreenState extends State<EmailVerificationScreen> {
 
       if (!mounted) return;
       if (refreshed != null && refreshed.emailVerified) {
+        // SQL Connect checks the verified-email claim on the ID token.
+        await refreshed.getIdToken(true);
+        if (!mounted) return;
         Navigator.of(context).pushAndRemoveUntil(
           MaterialPageRoute<void>(builder: (_) => const MarketplaceScreen()),
           (_) => false,
