@@ -106,19 +106,39 @@ class ListingFilter {
   const ListingFilter({
     this.sport = 'All sports',
     this.wornBy = 'Any',
-    this.size = 'Any',
+    this.sizes = const <String>{},
     this.number = 'Any',
     this.condition = 'Any',
     this.included = 'Any',
     this.sort = 'Newest',
   });
-  final String sport, wornBy, size, number, condition, included, sort;
+  final String sport, wornBy, number, condition, included, sort;
+  final Set<String> sizes;
+
+  ListingFilter copyWith({
+    String? sport,
+    Set<String>? sizes,
+    String? wornBy,
+    String? number,
+    String? condition,
+    String? included,
+    String? sort,
+  }) => ListingFilter(
+    sport: sport ?? this.sport,
+    sizes: sizes ?? this.sizes,
+    wornBy: wornBy ?? this.wornBy,
+    number: number ?? this.number,
+    condition: condition ?? this.condition,
+    included: included ?? this.included,
+    sort: sort ?? this.sort,
+  );
+
   bool matches(Listing l) =>
       !l.sold &&
       !l.reserved &&
       (sport == 'All sports' || l.sport == sport) &&
       (wornBy == 'Any' || l.wornBy == wornBy) &&
-      (size == 'Any' || l.size == size) &&
+      (sizes.isEmpty || sizes.contains(l.size)) &&
       (number == 'Any' ||
           (number == 'With number' ? l.number.isNotEmpty : l.number.isEmpty)) &&
       (condition == 'Any' || l.condition == condition) &&

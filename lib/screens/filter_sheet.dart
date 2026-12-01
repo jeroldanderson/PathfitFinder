@@ -13,7 +13,8 @@ class FilterSheet extends StatefulWidget {
 }
 
 class _FilterSheetState extends State<FilterSheet> {
-  late String sport, wornBy, size, number, condition, included, sort;
+  late String sport, wornBy, number, condition, included, sort;
+  late Set<String> sizes;
   @override
   void initState() {
     super.initState();
@@ -23,7 +24,7 @@ class _FilterSheetState extends State<FilterSheet> {
   void _set(ListingFilter f) {
     sport = f.sport;
     wornBy = f.wornBy;
-    size = f.size;
+    sizes = {...f.sizes};
     number = f.number;
     condition = f.condition;
     included = f.included;
@@ -33,12 +34,70 @@ class _FilterSheetState extends State<FilterSheet> {
   ListingFilter get _filter => ListingFilter(
     sport: sport,
     wornBy: wornBy,
-    size: size,
+    sizes: Set.unmodifiable(sizes),
     number: number,
     condition: condition,
     included: included,
     sort: sort,
   );
+
+  Widget _sizeChoiceGroup() => Padding(
+    padding: const EdgeInsets.only(bottom: 18),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Text(
+          'Size',
+          style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+        ),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            _sizeChip(
+              'Any',
+              selected: sizes.isEmpty,
+              onSelected: () {
+                setState(sizes.clear);
+              },
+            ),
+            for (final size in const ['XS', 'S', 'M', 'L', 'XL', '2XL', '3XL'])
+              _sizeChip(
+                size,
+                selected: sizes.contains(size),
+                onSelected: () {
+                  setState(() {
+                    if (!sizes.add(size)) sizes.remove(size);
+                  });
+                },
+              ),
+          ],
+        ),
+      ],
+    ),
+  );
+
+  Widget _sizeChip(
+    String label, {
+    required bool selected,
+    required VoidCallback onSelected,
+  }) => ChoiceChip(
+    label: Text(label),
+    selected: selected,
+    showCheckmark: false,
+    selectedColor: cream,
+    backgroundColor: Colors.white,
+    labelStyle: TextStyle(
+      fontSize: 12,
+      color: ink,
+      fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
+    ),
+    side: BorderSide(color: selected ? yellow : line),
+    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+    onSelected: (_) => onSelected(),
+  );
+
   @override
   Widget build(BuildContext context) => SafeArea(
     child: Padding(
@@ -96,12 +155,7 @@ class _FilterSheetState extends State<FilterSheet> {
                     wornBy,
                     (v) => setState(() => wornBy = v),
                   ),
-                  ChoiceGroup(
-                    'Size',
-                    const ['Any', 'XS', 'S', 'M', 'L', 'XL', '2XL'],
-                    size,
-                    (v) => setState(() => size = v),
-                  ),
+                  _sizeChoiceGroup(),
                   ChoiceGroup(
                     'Jersey number',
                     const ['Any', 'With number', 'Without number'],

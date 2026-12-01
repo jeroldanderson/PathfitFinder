@@ -7,7 +7,7 @@
         ".read": "auth != null && auth.uid === $uid",
         "$conversationKey": {
           ".write": "auth != null && auth.uid === $uid",
-          ".validate": "newData.val() === true"
+          ".validate": "newData.val() === true || newData.isString()"
         }
       }
     }

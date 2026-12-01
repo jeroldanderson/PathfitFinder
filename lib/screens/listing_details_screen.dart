@@ -46,6 +46,38 @@ class _ListingDetailsScreenState extends State<ListingDetailsScreen> {
     }
   }
 
+  Future<void> _confirmMarkSold(String listingId) async {
+    if (widget.market.loading || _listingActionInProgress != null) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Mark listing as sold?'),
+        content: const Text(
+          'Are you sure you want to mark this listing as sold? Buyers will no longer see it as available.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text(
+              'Mark as Sold',
+              style: TextStyle(color: Colors.red),
+            ),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+
+    await _runListingAction(listingId, 'sold', () async {
+      await widget.market.markSold(listingId);
+      if (mounted) showNotice(context, 'Marked as sold.');
+    });
+  }
+
   void _openFullScreenGallery(List<String> images, int initialIndex) {
     Navigator.push(
       context,
@@ -466,16 +498,7 @@ class _ListingDetailsScreenState extends State<ListingDetailsScreen> {
                             _listingActionInProgress == '${listing.id}:sold',
                         onPressed: widget.market.loading
                             ? null
-                            : () => _runListingAction(
-                                listing.id,
-                                'sold',
-                                () async {
-                                  await widget.market.markSold(listing.id);
-                                  if (context.mounted) {
-                                    showNotice(context, 'Marked as sold.');
-                                  }
-                                },
-                              ),
+                            : () => _confirmMarkSold(listing.id),
                       ),
                     ],
                   )

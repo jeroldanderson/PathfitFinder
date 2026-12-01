@@ -87,6 +87,38 @@ class _ProfileScreenState extends State<ProfileScreen> {
     }
   }
 
+  Future<void> _confirmMarkSold(String listingId) async {
+    if (widget.market.loading || _listingActionInProgress != null) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Mark listing as sold?'),
+        content: const Text(
+          'Are you sure you want to mark this listing as sold? Buyers will no longer see it as available.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text(
+              'Mark as Sold',
+              style: TextStyle(color: Colors.red),
+            ),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+
+    await _runListingAction(listingId, 'sold', () async {
+      await widget.market.markSold(listingId);
+      if (mounted) showNotice(context, 'Marked as sold.');
+    });
+  }
+
   Future<void> _loadProfile() async {
     final email = FirebaseAuth.instance.currentUser?.email
         ?.trim()
@@ -355,7 +387,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
           return !l.sold && !l.reserved;
       }
     }).toList();
-
     final currentUser = FirebaseAuth.instance.currentUser;
     final email = currentUser?.email?.trim().toLowerCase() ?? '';
     final isAdmin =
@@ -377,17 +408,36 @@ class _ProfileScreenState extends State<ProfileScreen> {
         children: [
           Row(
             children: [
-              const Text(
-                'My profile',
-                style: TextStyle(fontSize: 24, fontWeight: FontWeight.w700),
-              ),
-              if (_userId != null)
-                IconButton(
-                  onPressed: () => _editProfileDetails(displayName),
-                  icon: const Icon(Icons.edit_outlined, size: 20),
-                  tooltip: 'Edit profile',
-                  visualDensity: VisualDensity.compact,
+              Material(
+                color: const Color(0xFFF1F2EF),
+                borderRadius: BorderRadius.circular(12),
+                child: InkWell(
+                  onTap: _userId == null
+                      ? null
+                      : () => _editProfileDetails(displayName),
+                  borderRadius: BorderRadius.circular(12),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 8,
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(Icons.edit_outlined, size: 20),
+                        const SizedBox(width: 8),
+                        const Text(
+                          'My profile',
+                          style: TextStyle(
+                            fontSize: 24,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
                 ),
+              ),
               const Spacer(),
               TextButton(
                 onPressed: () async {
@@ -556,150 +606,156 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 border: Border.all(color: line),
                 borderRadius: BorderRadius.circular(15),
               ),
-              child: Column(
+              child: Stack(
                 children: [
-                  InkWell(
-                    onTap: () => Navigator.push(
-                      context,
-                      MaterialPageRoute<void>(
-                        builder: (_) => ListingDetailsScreen(
-                          id: l.id,
-                          market: widget.market,
-                          chat: widget.chat,
-                          sellerView: true,
+                  Column(
+                    children: [
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Expanded(
+                            child: InkWell(
+                              onTap: () => Navigator.push(
+                                context,
+                                MaterialPageRoute<void>(
+                                  builder: (_) => ListingDetailsScreen(
+                                    id: l.id,
+                                    market: widget.market,
+                                    chat: widget.chat,
+                                    sellerView: true,
+                                  ),
+                                ),
+                              ),
+                              child: Row(
+                                children: [
+                                  Photo(l.images.first, width: 88, height: 88),
+                                  const SizedBox(width: 14),
+                                  Expanded(
+                                    child: Padding(
+                                      padding: const EdgeInsets.only(right: 36),
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Text(
+                                            l.title,
+                                            style: const TextStyle(
+                                              fontSize: 13,
+                                              fontWeight: FontWeight.w600,
+                                            ),
+                                          ),
+                                          const SizedBox(height: 6),
+                                          Text(
+                                            '${l.size} · ${l.wornBy}-used · ${l.condition}',
+                                            style: const TextStyle(
+                                              fontSize: 10,
+                                              color: muted,
+                                            ),
+                                          ),
+                                          const SizedBox(height: 10),
+                                          Text(
+                                            '₱${l.price}',
+                                            style: const TextStyle(
+                                              fontSize: 18,
+                                              fontWeight: FontWeight.w700,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      if (!l.sold) ...[
+                        const SizedBox(height: 14),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: TextButton(
+                                style: TextButton.styleFrom(
+                                  backgroundColor: surface,
+                                  minimumSize: const Size(0, 44),
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(12),
+                                  ),
+                                ),
+                                onPressed: widget.market.loading
+                                    ? null
+                                    : () => Navigator.push(
+                                        context,
+                                        MaterialPageRoute<void>(
+                                          builder: (_) => SellScreen(
+                                            market: widget.market,
+                                            existing: l,
+                                          ),
+                                        ),
+                                      ),
+                                child: const Text('Edit'),
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: PrimaryButton(
+                                l.reserved ? 'Make Available' : 'Mark Reserved',
+                                loading:
+                                    _listingActionInProgress ==
+                                    '${l.id}:reservation',
+                                minimumHeight: 44,
+                                textStyle: const TextStyle(
+                                  fontFamily: 'Inter',
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                                onPressed: widget.market.loading
+                                    ? null
+                                    : () => _runListingAction(
+                                        l.id,
+                                        'reservation',
+                                        () => l.reserved
+                                            ? widget.market.markAvailable(l.id)
+                                            : widget.market.markReserved(l.id),
+                                      ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 8),
+                        PrimaryButton(
+                          'Mark as Sold',
+                          loading: _listingActionInProgress == '${l.id}:sold',
+                          onPressed: widget.market.loading
+                              ? null
+                              : () => _confirmMarkSold(l.id),
+                        ),
+                      ],
+                    ],
+                  ),
+                  if (!l.sold)
+                    Positioned(
+                      top: 0,
+                      right: 0,
+                      child: IconButton(
+                        tooltip: 'Delete listing',
+                        visualDensity: VisualDensity.compact,
+                        padding: EdgeInsets.zero,
+                        constraints: const BoxConstraints(
+                          minWidth: 32,
+                          minHeight: 32,
+                        ),
+                        onPressed: widget.market.loading
+                            ? null
+                            : () => _confirmDelete(l.id),
+                        icon: const Icon(
+                          Icons.delete_outline,
+                          size: 20,
+                          color: ink,
                         ),
                       ),
                     ),
-                    child: Row(
-                      children: [
-                        Stack(
-                          children: [
-                            Photo(l.images.first, width: 88, height: 88),
-                            if (!l.sold)
-                              Positioned(
-                                top: 4,
-                                right: 4,
-                                child: Material(
-                                  color: Colors.white.withValues(alpha: 0.9),
-                                  shape: const CircleBorder(),
-                                  child: InkWell(
-                                    customBorder: const CircleBorder(),
-                                    onTap: widget.market.loading
-                                        ? null
-                                        : () => _confirmDelete(l.id),
-                                    child: const Padding(
-                                      padding: EdgeInsets.all(5),
-                                      child: Icon(
-                                        Icons.delete_outline,
-                                        size: 16,
-                                        color: ink,
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              ),
-                          ],
-                        ),
-                        const SizedBox(width: 14),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                l.title,
-                                style: const TextStyle(
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                              const SizedBox(height: 6),
-                              Text(
-                                '${l.size} · ${l.wornBy}-used · ${l.condition}',
-                                style: const TextStyle(
-                                  fontSize: 10,
-                                  color: muted,
-                                ),
-                              ),
-                              const SizedBox(height: 10),
-                              Text(
-                                '₱${l.price}',
-                                style: const TextStyle(
-                                  fontSize: 18,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  if (!l.sold) ...[
-                    const SizedBox(height: 14),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: TextButton(
-                            style: TextButton.styleFrom(
-                              backgroundColor: surface,
-                              minimumSize: const Size(0, 44),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(12),
-                              ),
-                            ),
-                            onPressed: widget.market.loading
-                                ? null
-                                : () => Navigator.push(
-                                    context,
-                                    MaterialPageRoute<void>(
-                                      builder: (_) => SellScreen(
-                                        market: widget.market,
-                                        existing: l,
-                                      ),
-                                    ),
-                                  ),
-                            child: const Text('Edit'),
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: PrimaryButton(
-                            l.reserved ? 'Make Available' : 'Mark Reserved',
-                            loading:
-                                _listingActionInProgress ==
-                                '${l.id}:reservation',
-                            minimumHeight: 44,
-                            textStyle: const TextStyle(
-                              fontFamily: 'Inter',
-                              fontSize: 14,
-                              fontWeight: FontWeight.w600,
-                            ),
-                            onPressed: widget.market.loading
-                                ? null
-                                : () => _runListingAction(
-                                    l.id,
-                                    'reservation',
-                                    () => l.reserved
-                                        ? widget.market.markAvailable(l.id)
-                                        : widget.market.markReserved(l.id),
-                                  ),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 8),
-                    PrimaryButton(
-                      'Mark as Sold',
-                      loading: _listingActionInProgress == '${l.id}:sold',
-                      onPressed: widget.market.loading
-                          ? null
-                          : () => _runListingAction(
-                              l.id,
-                              'sold',
-                              () => widget.market.markSold(l.id),
-                            ),
-                    ),
-                  ],
                 ],
               ),
             ),

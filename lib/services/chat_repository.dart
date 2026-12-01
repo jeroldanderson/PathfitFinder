@@ -35,6 +35,7 @@ class ChatRepository {
   final Map<String, String?> _otherPartyAvatarByThread = {};
   final Map<String, String> _otherPartyIdByThread = {};
   final Map<String, String> _listingTitleByThread = {};
+  final Map<String, DateTime?> _deletedAtByConversationId = {};
   final List<ConversationSummary> conversations = [];
 
   String? _cachedUserId;
@@ -60,6 +61,9 @@ class ChatRepository {
   String? otherPartyAvatar(String threadId) =>
       _otherPartyAvatarByThread[threadId];
 
+  String? conversationIdForThread(String listingId, {String? conversationId}) =>
+      conversationId ?? _conversationIdByListing[listingId];
+
   Listing? listingForThread(String listingId, {String? conversationId}) {
     for (final conversation in conversations) {
       if (conversation.id == conversationId ||
@@ -76,8 +80,11 @@ class ChatRepository {
     if (userId == null) return const [];
 
     final res = await _connector.getUserConversations(userId: userId).execute();
-    final hiddenConversationIds = await _hiddenConversationStore
-        .loadHiddenConversationIds();
+    final deletedAtByConversationId = await _hiddenConversationStore
+        .loadDeletedAtByConversationId();
+    _deletedAtByConversationId
+      ..clear()
+      ..addAll(deletedAtByConversationId);
 
     conversations.clear();
     _conversationIdByListing.clear();
@@ -115,14 +122,7 @@ class ChatRepository {
       );
 
       final lastMsg = row.messages.isNotEmpty ? row.messages.first : null;
-      final hasUnread =
-          lastMsg != null && !lastMsg.isRead && lastMsg.sender.id != userId;
-      final previewText = lastMsg == null
-          ? 'No messages yet'
-          : (lastMsg.content.startsWith('[IMAGE]')
-                ? 'Sent a photo'
-                : lastMsg.content);
-
+      final deletedAt = deletedAtByConversationId[row.id];
       _otherPartyIdByThread[row.id] = otherId;
       _otherPartyNameByThread[row.id] = otherName;
       _otherPartyAvatarByThread[row.id] = peerAvatar;
@@ -135,8 +135,20 @@ class ChatRepository {
         _listingTitleByThread.putIfAbsent(listing.id, () => listing.title);
       }
 
-      if (hiddenConversationIds.contains(row.id)) continue;
+      if (deletedAtByConversationId.containsKey(row.id) &&
+          (deletedAt == null ||
+              lastMsg == null ||
+              !lastMsg.sentAt.toDateTime().isAfter(deletedAt))) {
+        continue;
+      }
 
+      final hasUnread =
+          lastMsg != null && !lastMsg.isRead && lastMsg.sender.id != userId;
+      final previewText = lastMsg == null
+          ? 'No messages yet'
+          : (lastMsg.content.startsWith('[IMAGE]')
+                ? 'Sent a photo'
+                : lastMsg.content);
       conversations.add(
         ConversationSummary(
           id: row.id,
@@ -145,6 +157,8 @@ class ChatRepository {
           otherPartyVerified: otherVerified,
           lastMessage: previewText,
           lastMessageAt: row.lastMessageAt.toDateTime(),
+          lastMessageSentAt:
+              lastMsg?.sentAt.toDateTime() ?? row.lastMessageAt.toDateTime(),
           hasUnread: hasUnread,
         ),
       );
@@ -152,11 +166,38 @@ class ChatRepository {
     return List.unmodifiable(conversations);
   }
 
-  Future<void> hideConversation(String conversationId) async {
-    await _hiddenConversationStore.hideConversation(conversationId);
-    conversations.removeWhere(
-      (conversation) => conversation.id == conversationId,
+  Future<void> deleteConversation(String conversationId) async {
+    await deleteConversations([conversationId]);
+  }
+
+  Future<void> deleteConversations(Iterable<String> conversationIds) async {
+    final ids = conversationIds.toSet();
+    final deletedAtByConversationId = <String, DateTime>{};
+    final listingIdByConversationId = <String, String>{};
+    for (final id in ids) {
+      ConversationSummary? summary;
+      for (final conversation in conversations) {
+        if (conversation.id == id) {
+          summary = conversation;
+          break;
+        }
+      }
+      deletedAtByConversationId[id] =
+          summary?.lastMessageSentAt ?? DateTime.now().toUtc();
+      if (summary != null) {
+        listingIdByConversationId[id] = summary.listing.id;
+      }
+    }
+    await _hiddenConversationStore.deleteConversations(
+      deletedAtByConversationId,
     );
+    _deletedAtByConversationId.addAll(deletedAtByConversationId);
+    for (final id in ids) {
+      _messagesByThread.remove(id);
+      final listingId = listingIdByConversationId[id];
+      if (listingId != null) _messagesByThread.remove(listingId);
+    }
+    conversations.removeWhere((conversation) => ids.contains(conversation.id));
   }
 
   /// Fetches messages for [listingId] and marks unread incoming messages as read.
@@ -176,7 +217,15 @@ class ChatRepository {
         .execute();
 
     final loaded = <ChatMessage>[];
+    final deletedAt = _deletedAtByConversationId[resolvedConversationId];
+    final legacyDeleted =
+        _deletedAtByConversationId.containsKey(resolvedConversationId) &&
+        deletedAt == null;
     for (final m in res.data.messages) {
+      final sentAt = m.sentAt.toDateTime();
+      if (legacyDeleted || (deletedAt != null && !sentAt.isAfter(deletedAt))) {
+        continue;
+      }
       final isMine = m.sender.id == userId;
       final isImage = m.content.startsWith('[IMAGE]');
       loaded.add(
@@ -185,7 +234,7 @@ class ChatRepository {
           id: m.id,
           mine: isMine,
           imagePath: isImage ? m.content.substring(7) : null,
-          sentAt: m.sentAt.toDateTime(),
+          sentAt: sentAt,
           isRead: m.isRead,
         ),
       );

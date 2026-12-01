@@ -119,7 +119,7 @@ void main() {
     market.applyFilter(
       const ListingFilter(
         sport: 'Basketball',
-        size: 'M',
+        sizes: {'M'},
         number: 'With number',
         sort: 'Low to high',
       ),
@@ -151,6 +151,7 @@ void main() {
     editor.addSamplePhotos();
     editor.price = '250';
     editor.description = 'Used for one term.';
+
     final market = MarketplaceController();
     final draft = editor.buildListing();
     market.saveDraft(draft);
@@ -165,6 +166,22 @@ void main() {
     editor.dispose();
     restored.dispose();
     market.dispose();
+  });
+  test('listing size filter matches any selected size', () {
+    const listing = Listing(
+      id: 'size-test',
+      title: 'Uniform',
+      price: 250,
+      sport: 'Basketball',
+      size: 'M',
+      wornBy: 'Male',
+      condition: 'Good',
+      images: [],
+    );
+
+    expect(const ListingFilter(sizes: {'S', 'M'}).matches(listing), isTrue);
+    expect(const ListingFilter(sizes: {'S', 'L'}).matches(listing), isFalse);
+    expect(const ListingFilter().matches(listing), isTrue);
   });
   test('messages stay isolated by listing and blank messages are ignored', () {
     final chat = ChatController();

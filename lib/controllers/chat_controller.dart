@@ -32,6 +32,12 @@ class ChatController extends ChangeNotifier {
   String? otherPartyAvatar(String threadId) =>
       _repository.otherPartyAvatar(threadId);
 
+  String? conversationIdForThread(String listingId, {String? conversationId}) =>
+      _repository.conversationIdForThread(
+        listingId,
+        conversationId: conversationId,
+      );
+
   Listing? listingForThread(String listingId, {String? conversationId}) =>
       _repository.listingForThread(listingId, conversationId: conversationId);
 
@@ -51,8 +57,13 @@ class ChatController extends ChangeNotifier {
     }
   }
 
-  Future<void> hideConversation(String conversationId) async {
-    await _repository.hideConversation(conversationId);
+  Future<void> deleteConversation(String conversationId) async {
+    await _repository.deleteConversation(conversationId);
+    if (!_disposed) notifyListeners();
+  }
+
+  Future<void> deleteConversations(Iterable<String> conversationIds) async {
+    await _repository.deleteConversations(conversationIds);
     if (!_disposed) notifyListeners();
   }
 

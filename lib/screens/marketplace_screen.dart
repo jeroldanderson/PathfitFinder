@@ -25,6 +25,8 @@ class MarketplaceScreen extends StatefulWidget {
 }
 
 class _MarketplaceScreenState extends State<MarketplaceScreen> {
+  static const _browsePageSize = 6;
+
   final _market = MarketplaceController();
   late final _chat = ChatController(
     repository: ChatRepository(lookupListing: _market.find),
@@ -33,7 +35,10 @@ class _MarketplaceScreenState extends State<MarketplaceScreen> {
   final _search = TextEditingController();
   Timer? _inboxPollTimer;
   int _tab = 0;
-  bool _isDeletingConversation = false;
+  int _browsePage = 0;
+  bool _isSelectingConversations = false;
+  bool _isDeletingConversations = false;
+  final Set<String> _selectedConversationIds = {};
 
   @override
   void initState() {
@@ -64,21 +69,119 @@ class _MarketplaceScreenState extends State<MarketplaceScreen> {
     ),
   );
 
+  void _applyBrowseFilter(ListingFilter filter) {
+    _browsePage = 0;
+    _market.applyFilter(filter);
+  }
+
+  List<Widget> _activeFilterChips() {
+    final filter = _market.filter;
+    final chips = <Widget>[];
+
+    void addChip(String label, ListingFilter updatedFilter) {
+      chips.add(
+        InputChip(
+          label: Text(label),
+          labelStyle: const TextStyle(fontSize: 11, color: ink),
+          backgroundColor: cream,
+          side: const BorderSide(color: line),
+          visualDensity: VisualDensity.compact,
+          onPressed: () => _applyBrowseFilter(updatedFilter),
+        ),
+      );
+    }
+
+    if (filter.sport != 'All sports') {
+      addChip('Sport: ${filter.sport}', filter.copyWith(sport: 'All sports'));
+    }
+
+    for (final size in const ['XS', 'S', 'M', 'L', 'XL', '2XL', '3XL']) {
+      if (filter.sizes.contains(size)) {
+        addChip(
+          'Size: $size',
+          filter.copyWith(sizes: {...filter.sizes}..remove(size)),
+        );
+      }
+    }
+
+    if (filter.wornBy != 'Any') {
+      addChip('Worn by: ${filter.wornBy}', filter.copyWith(wornBy: 'Any'));
+    }
+    if (filter.number != 'Any') {
+      addChip('Jersey: ${filter.number}', filter.copyWith(number: 'Any'));
+    }
+    if (filter.condition != 'Any') {
+      addChip(
+        'Condition: ${filter.condition}',
+        filter.copyWith(condition: 'Any'),
+      );
+    }
+    if (filter.included != 'Any') {
+      addChip('Includes: ${filter.included}', filter.copyWith(included: 'Any'));
+    }
+    if (filter.sort != 'Newest') {
+      addChip('Sort: ${filter.sort}', filter.copyWith(sort: 'Newest'));
+    }
+    return chips;
+  }
+
+  Future<void> _openFilters() async {
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      constraints: BoxConstraints(
+        maxHeight: MediaQuery.sizeOf(context).height * .92,
+      ),
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
+      ),
+      builder: (_) => FilterSheet(controller: _market),
+    );
+    if (mounted) setState(() => _browsePage = 0);
+  }
+
   void _sell() => Navigator.push(
     context,
     MaterialPageRoute<void>(builder: (_) => SellScreen(market: _market)),
   );
 
-  Future<void> _confirmHideConversation(
-    String conversationId,
-    String otherPartyName,
-  ) async {
+  void _toggleConversationSelection(String conversationId) {
+    setState(() {
+      if (!_selectedConversationIds.add(conversationId)) {
+        _selectedConversationIds.remove(conversationId);
+      }
+    });
+  }
+
+  void _startSelectingConversations([String? conversationId]) {
+    setState(() {
+      _isSelectingConversations = true;
+      if (conversationId != null) {
+        _selectedConversationIds.add(conversationId);
+      }
+    });
+  }
+
+  void _cancelSelectingConversations() {
+    setState(() {
+      _isSelectingConversations = false;
+      _selectedConversationIds.clear();
+    });
+  }
+
+  Future<void> _confirmDeleteSelectedConversations() async {
+    if (_selectedConversationIds.isEmpty || _isDeletingConversations) return;
+    final selectedIds = Set<String>.of(_selectedConversationIds);
+    final count = selectedIds.length;
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Hide conversation?'),
+        title: Text(
+          'Delete $count ${count == 1 ? 'conversation' : 'conversations'}?',
+        ),
         content: Text(
-          'Hide your conversation with $otherPartyName from your inbox? You can still message each other.',
+          'Remove the selected ${count == 1 ? 'conversation' : 'conversations'} from your inbox? The other participant keeps their messages. If they message again, the conversation will return with a fresh view for you.',
         ),
         actions: [
           TextButton(
@@ -87,21 +190,31 @@ class _MarketplaceScreenState extends State<MarketplaceScreen> {
           ),
           TextButton(
             onPressed: () => Navigator.pop(context, true),
-            child: const Text('Hide', style: TextStyle(color: Colors.red)),
+            child: Text(
+              'Delete $count',
+              style: const TextStyle(color: Colors.red),
+            ),
           ),
         ],
       ),
     );
     if (confirmed == true && mounted) {
+      setState(() => _isDeletingConversations = true);
       try {
-        await _chat.hideConversation(conversationId);
+        await _chat.deleteConversations(selectedIds);
         if (mounted) {
-          showNotice(context, 'Conversation hidden from your inbox.');
+          _cancelSelectingConversations();
+          showNotice(
+            context,
+            '$count ${count == 1 ? 'conversation' : 'conversations'} deleted from your inbox.',
+          );
         }
       } on FirebaseException {
         if (mounted) {
-          showNotice(context, 'Could not hide conversation. Try again.');
+          showNotice(context, 'Could not delete conversation. Try again.');
         }
+      } finally {
+        if (mounted) setState(() => _isDeletingConversations = false);
       }
     }
   }
@@ -124,91 +237,166 @@ class _MarketplaceScreenState extends State<MarketplaceScreen> {
           listenable: _chat,
           builder: (context, _) {
             final hasUnreadInbox = _chat.conversations.any((c) => c.hasUnread);
+            final allConversationsSelected =
+                _chat.conversations.isNotEmpty &&
+                _chat.conversations.every(
+                  (conversation) =>
+                      _selectedConversationIds.contains(conversation.id),
+                );
             return Container(
               decoration: const BoxDecoration(
                 border: Border(top: BorderSide(color: line)),
               ),
-              padding: const EdgeInsets.symmetric(vertical: 8),
-              child: Row(
-                children: List.generate(5, (i) {
-                  const labels = [
-                    'Browse',
-                    'Saved',
-                    'Sell',
-                    'Inbox',
-                    'Profile',
-                  ];
-                  const icons = [
-                    '77e7b.svg',
-                    'a9e90.svg',
-                    'b3ede.svg',
-                    '5d4a9.svg',
-                    '7674b.svg',
-                  ];
-                  return Expanded(
-                    child: Semantics(
-                      selected: i == _tab,
-                      child: InkWell(
-                        key: Key('nav-${labels[i]}'),
-                        onTap: () {
-                          if (i == 2) {
-                            _sell();
-                          } else {
-                            setState(() => _tab = i);
-                            if (i == 3) _chat.loadInbox();
-                          }
-                        },
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Stack(
-                              clipBehavior: Clip.none,
-                              children: [
-                                Container(
-                                  width: 42,
-                                  height: 42,
-                                  alignment: Alignment.center,
-                                  decoration: BoxDecoration(
-                                    color: i == 2 ? yellow : Colors.transparent,
-                                    borderRadius: BorderRadius.circular(14),
-                                  ),
-                                  child: DesignIcon(icons[i]),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (_tab == 3 && _isSelectingConversations)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 10, 16, 2),
+                      child: Row(
+                        children: [
+                          TextButton(
+                            onPressed: _isDeletingConversations
+                                ? null
+                                : () => setState(() {
+                                    if (allConversationsSelected) {
+                                      _selectedConversationIds.clear();
+                                    } else {
+                                      _selectedConversationIds
+                                        ..clear()
+                                        ..addAll(
+                                          _chat.conversations.map((c) => c.id),
+                                        );
+                                    }
+                                  }),
+                            child: Text(
+                              allConversationsSelected
+                                  ? 'Deselect all'
+                                  : 'Select all',
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: FilledButton(
+                              onPressed:
+                                  _selectedConversationIds.isEmpty ||
+                                      _isDeletingConversations
+                                  ? null
+                                  : _confirmDeleteSelectedConversations,
+                              style: FilledButton.styleFrom(
+                                backgroundColor: Colors.red,
+                                foregroundColor: Colors.white,
+                                disabledBackgroundColor: Colors.red.withValues(
+                                  alpha: 0.35,
                                 ),
-                                if (i == 3 && hasUnreadInbox)
-                                  Positioned(
-                                    right: 6,
-                                    top: 6,
-                                    child: Container(
-                                      width: 9,
-                                      height: 9,
-                                      decoration: BoxDecoration(
-                                        color: yellow,
-                                        shape: BoxShape.circle,
-                                        border: Border.all(
-                                          color: Colors.white,
-                                          width: 1.5,
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                              ],
-                            ),
-                            Text(
-                              labels[i],
-                              style: TextStyle(
-                                fontSize: 9,
-                                color: _tab == i ? ink : muted,
-                                fontWeight: _tab == i
-                                    ? FontWeight.w600
-                                    : FontWeight.w400,
+                                disabledForegroundColor: Colors.white70,
                               ),
+                              child: _isDeletingConversations
+                                  ? const SizedBox(
+                                      width: 18,
+                                      height: 18,
+                                      child: CircularProgressIndicator(
+                                        color: Colors.white,
+                                        strokeWidth: 2,
+                                      ),
+                                    )
+                                  : Text(
+                                      'Delete ${_selectedConversationIds.length}',
+                                    ),
                             ),
-                          ],
-                        ),
+                          ),
+                        ],
                       ),
                     ),
-                  );
-                }),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 8),
+                    child: Row(
+                      children: List.generate(5, (i) {
+                        const labels = [
+                          'Browse',
+                          'Saved',
+                          'Sell',
+                          'Inbox',
+                          'Profile',
+                        ];
+                        const icons = [
+                          '77e7b.svg',
+                          'a9e90.svg',
+                          'b3ede.svg',
+                          '5d4a9.svg',
+                          '7674b.svg',
+                        ];
+                        return Expanded(
+                          child: Semantics(
+                            selected: i == _tab,
+                            child: InkWell(
+                              key: Key('nav-${labels[i]}'),
+                              onTap: () {
+                                if (i == 2) {
+                                  _sell();
+                                } else {
+                                  setState(() => _tab = i);
+                                  if (i == 3) _chat.loadInbox();
+                                }
+                              },
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Stack(
+                                    clipBehavior: Clip.none,
+                                    children: [
+                                      Container(
+                                        width: 42,
+                                        height: 42,
+                                        alignment: Alignment.center,
+                                        decoration: BoxDecoration(
+                                          color: i == 2
+                                              ? yellow
+                                              : Colors.transparent,
+                                          borderRadius: BorderRadius.circular(
+                                            14,
+                                          ),
+                                        ),
+                                        child: DesignIcon(icons[i]),
+                                      ),
+                                      if (i == 3 && hasUnreadInbox)
+                                        Positioned(
+                                          right: 6,
+                                          top: 6,
+                                          child: Container(
+                                            width: 9,
+                                            height: 9,
+                                            decoration: BoxDecoration(
+                                              color: yellow,
+                                              shape: BoxShape.circle,
+                                              border: Border.all(
+                                                color: Colors.white,
+                                                width: 1.5,
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                    ],
+                                  ),
+                                  Text(
+                                    labels[i],
+                                    style: TextStyle(
+                                      fontSize: 9,
+                                      color: _tab == i ? ink : muted,
+                                      fontWeight: _tab == i
+                                          ? FontWeight.w600
+                                          : FontWeight.w400,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        );
+                      }),
+                    ),
+                  ),
+                ],
               ),
             );
           },
@@ -217,248 +405,345 @@ class _MarketplaceScreenState extends State<MarketplaceScreen> {
     ),
   );
 
-  Widget _browse() => RefreshIndicator(
-    color: ink,
-    backgroundColor: Colors.white,
-    onRefresh: () async {
-      await Future.wait([
-        _market.load(),
-        _chat.loadInbox(),
-        _notifications.load(),
-      ]);
-    },
-    child: PageBody(
-      padding: const EdgeInsets.fromLTRB(24, 16, 24, 16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              const Expanded(
-                child: Text(
-                  'PathFitFinder',
-                  style: TextStyle(fontSize: 24, fontWeight: FontWeight.w700),
-                ),
-              ),
-              ListenableBuilder(
-                listenable: _notifications,
-                builder: (context, _) => Stack(
-                  clipBehavior: Clip.none,
-                  children: [
-                    IconButton(
-                      tooltip: 'Notifications',
-                      onPressed: () => showModalBottomSheet<void>(
-                        context: context,
-                        isScrollControlled: true,
-                        constraints: BoxConstraints(
-                          maxHeight: MediaQuery.sizeOf(context).height * .75,
-                        ),
-                        backgroundColor: Colors.white,
-                        shape: const RoundedRectangleBorder(
-                          borderRadius: BorderRadius.vertical(
-                            top: Radius.circular(26),
-                          ),
-                        ),
-                        builder: (_) => NotificationsSheet(
-                          controller: _notifications,
-                          onTapNotification: (n) {
-                            if (n.type == 'NEW_MESSAGE') {
-                              setState(() => _tab = 3);
-                              _chat.loadInbox();
-                            } else if (n.referenceId != null) {
-                              final listing = _market.find(n.referenceId!);
-                              if (listing != null) _details(listing);
-                            }
-                          },
-                        ),
-                      ),
-                      icon: const Icon(
-                        Icons.notifications_outlined,
-                        color: ink,
-                      ),
-                    ),
-                    if (_notifications.unreadCount > 0)
-                      Positioned(
-                        right: 10,
-                        top: 10,
-                        child: Container(
-                          width: 9,
-                          height: 9,
-                          decoration: const BoxDecoration(
-                            color: yellow,
-                            shape: BoxShape.circle,
-                          ),
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 4),
-          const Text(
-            'Good finds. Fellow Thomasians.',
-            style: TextStyle(fontSize: 13, color: muted),
-          ),
-          const SizedBox(height: 20),
-          Row(
-            children: [
-              Expanded(
-                child: TextField(
-                  key: const Key('search'),
-                  controller: _search,
-                  onChanged: _market.search,
-                  style: const TextStyle(fontSize: 12),
-                  decoration: const InputDecoration(
-                    hintText: 'Search PATHFIT uniforms',
-                    hintStyle: TextStyle(fontSize: 12, color: muted),
-                    prefixIcon: Padding(
-                      padding: EdgeInsets.all(15),
-                      child: DesignIcon('9393b.svg', size: 20),
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 10),
-              SizedBox(
-                width: 50,
-                height: 50,
-                child: IconButton.filled(
-                  tooltip: 'Open filters',
-                  style: IconButton.styleFrom(
-                    backgroundColor: ink,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(13),
-                    ),
-                  ),
-                  onPressed: () => showModalBottomSheet<void>(
-                    context: context,
-                    isScrollControlled: true,
-                    constraints: BoxConstraints(
-                      maxHeight: MediaQuery.sizeOf(context).height * .92,
-                    ),
-                    backgroundColor: Colors.white,
-                    shape: const RoundedRectangleBorder(
-                      borderRadius: BorderRadius.vertical(
-                        top: Radius.circular(26),
-                      ),
-                    ),
-                    builder: (_) => FilterSheet(controller: _market),
-                  ),
-                  icon: const DesignIcon('c8e9d.svg'),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 18),
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              color: cream,
-              borderRadius: BorderRadius.circular(17),
-            ),
-            child: Row(
+  Widget _browse() {
+    final listings = _market.results();
+    final activeFilterChips = _activeFilterChips();
+    final pageCount =
+        (listings.length + _browsePageSize - 1) ~/ _browsePageSize;
+    final currentPage = pageCount == 0
+        ? 0
+        : (_browsePage >= pageCount ? pageCount - 1 : _browsePage);
+    final pageListings = listings
+        .skip(currentPage * _browsePageSize)
+        .take(_browsePageSize)
+        .toList();
+
+    return RefreshIndicator(
+      color: ink,
+      backgroundColor: Colors.white,
+      onRefresh: () async {
+        await Future.wait([
+          _market.load(),
+          _chat.loadInbox(),
+          _notifications.load(),
+        ]);
+      },
+      child: PageBody(
+        padding: const EdgeInsets.fromLTRB(24, 16, 24, 16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
               children: [
                 const Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'NEW SEMESTER, SAME SPIRIT',
-                        style: TextStyle(
-                          fontSize: 9,
-                          fontWeight: FontWeight.w700,
-                          letterSpacing: .6,
-                        ),
-                      ),
-                      SizedBox(height: 8),
-                      Text(
-                        'A new home for your old uniform.',
-                        style: TextStyle(
-                          fontSize: 23,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                      SizedBox(height: 22),
-                    ],
+                  child: Text(
+                    'PathFitFinder',
+                    style: TextStyle(fontSize: 24, fontWeight: FontWeight.w700),
                   ),
                 ),
-                IconButton.filled(
-                  tooltip: 'Sell a uniform',
-                  onPressed: _sell,
-                  style: IconButton.styleFrom(
-                    backgroundColor: yellow,
-                    foregroundColor: ink,
-                  ),
-                  icon: const Text(
-                    '↗',
-                    style: TextStyle(fontSize: 36, height: 1),
+                ListenableBuilder(
+                  listenable: _notifications,
+                  builder: (context, _) => Stack(
+                    clipBehavior: Clip.none,
+                    children: [
+                      IconButton(
+                        tooltip: 'Notifications',
+                        onPressed: () => showModalBottomSheet<void>(
+                          context: context,
+                          isScrollControlled: true,
+                          constraints: BoxConstraints(
+                            maxHeight: MediaQuery.sizeOf(context).height * .75,
+                          ),
+                          backgroundColor: Colors.white,
+                          shape: const RoundedRectangleBorder(
+                            borderRadius: BorderRadius.vertical(
+                              top: Radius.circular(26),
+                            ),
+                          ),
+                          builder: (_) => NotificationsSheet(
+                            controller: _notifications,
+                            onTapNotification: (n) {
+                              if (n.type == 'NEW_MESSAGE') {
+                                setState(() => _tab = 3);
+                                _chat.loadInbox();
+                              } else if (n.referenceId != null) {
+                                final listing = _market.find(n.referenceId!);
+                                if (listing != null) _details(listing);
+                              }
+                            },
+                          ),
+                        ),
+                        icon: const Icon(
+                          Icons.notifications_outlined,
+                          color: ink,
+                        ),
+                      ),
+                      if (_notifications.unreadCount > 0)
+                        Positioned(
+                          right: 10,
+                          top: 10,
+                          child: Container(
+                            width: 9,
+                            height: 9,
+                            decoration: const BoxDecoration(
+                              color: yellow,
+                              shape: BoxShape.circle,
+                            ),
+                          ),
+                        ),
+                    ],
                   ),
                 ),
               ],
             ),
-          ),
-          const SizedBox(height: 18),
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(
-              children: ['All uniforms', ...kPathFitSports].map((label) {
-                final selected = label == 'All uniforms'
-                    ? _market.filter.sport == 'All sports'
-                    : _market.filter.sport == label;
-                return Padding(
-                  padding: const EdgeInsets.only(right: 8),
-                  child: ChoiceChip(
-                    label: Text(label),
-                    selected: selected,
-                    showCheckmark: false,
-                    selectedColor: ink,
-                    backgroundColor: surface,
-                    side: BorderSide.none,
-                    shape: const StadiumBorder(),
-                    labelStyle: TextStyle(
-                      color: selected ? Colors.white : ink,
-                      fontSize: 12,
-                    ),
-                    onSelected: (_) => _market.applyFilter(
-                      ListingFilter(
-                        sport: label == 'All uniforms' ? 'All sports' : label,
+            const SizedBox(height: 4),
+            const Text(
+              'Good finds. Fellow Thomasians.',
+              style: TextStyle(fontSize: 13, color: muted),
+            ),
+            const SizedBox(height: 20),
+            Row(
+              children: [
+                Expanded(
+                  child: TextField(
+                    key: const Key('search'),
+                    controller: _search,
+                    onChanged: (value) {
+                      _browsePage = 0;
+                      _market.search(value);
+                    },
+                    style: const TextStyle(fontSize: 12),
+                    decoration: const InputDecoration(
+                      hintText: 'Search PATHFIT uniforms',
+                      hintStyle: TextStyle(fontSize: 12, color: muted),
+                      prefixIcon: Padding(
+                        padding: EdgeInsets.all(15),
+                        child: DesignIcon('9393b.svg', size: 20),
                       ),
                     ),
                   ),
-                );
-              }).toList(),
+                ),
+                const SizedBox(width: 10),
+                SizedBox(
+                  width: 50,
+                  height: 50,
+                  child: IconButton.filled(
+                    tooltip: 'Open filters',
+                    style: IconButton.styleFrom(
+                      backgroundColor: ink,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(13),
+                      ),
+                    ),
+                    onPressed: _openFilters,
+                    icon: const DesignIcon('c8e9d.svg'),
+                  ),
+                ),
+              ],
             ),
-          ),
-          const SizedBox(height: 18),
-          Row(
-            children: [
-              const Expanded(
+            const SizedBox(height: 18),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                color: cream,
+                borderRadius: BorderRadius.circular(17),
+              ),
+              child: Row(
+                children: [
+                  const Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'NEW SEMESTER, SAME SPIRIT',
+                          style: TextStyle(
+                            fontSize: 9,
+                            fontWeight: FontWeight.w700,
+                            letterSpacing: .6,
+                          ),
+                        ),
+                        SizedBox(height: 8),
+                        Text(
+                          'A new home for your old uniform.',
+                          style: TextStyle(
+                            fontSize: 23,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        SizedBox(height: 22),
+                      ],
+                    ),
+                  ),
+                  IconButton.filled(
+                    tooltip: 'Sell a uniform',
+                    onPressed: _sell,
+                    style: IconButton.styleFrom(
+                      backgroundColor: yellow,
+                      foregroundColor: ink,
+                    ),
+                    icon: const Text(
+                      '↗',
+                      style: TextStyle(fontSize: 36, height: 1),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 18),
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: ['All uniforms', ...kPathFitSports].map((label) {
+                  final selected = label == 'All uniforms'
+                      ? _market.filter.sport == 'All sports'
+                      : _market.filter.sport == label;
+                  return Padding(
+                    padding: const EdgeInsets.only(right: 8),
+                    child: ChoiceChip(
+                      label: Text(label),
+                      selected: selected,
+                      showCheckmark: false,
+                      selectedColor: ink,
+                      backgroundColor: surface,
+                      side: BorderSide.none,
+                      shape: const StadiumBorder(),
+                      labelStyle: TextStyle(
+                        color: selected ? Colors.white : ink,
+                        fontSize: 12,
+                      ),
+                      onSelected: (_) {
+                        _applyBrowseFilter(
+                          _market.filter.copyWith(
+                            sport: label == 'All uniforms'
+                                ? 'All sports'
+                                : label,
+                          ),
+                        );
+                      },
+                    ),
+                  );
+                }).toList(),
+              ),
+            ),
+            if (activeFilterChips.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Text(
+                          'Filters (${activeFilterChips.length})',
+                          style: const TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w600,
+                            color: ink,
+                          ),
+                        ),
+                        const Spacer(),
+                        TextButton(
+                          onPressed: () =>
+                              _applyBrowseFilter(const ListingFilter()),
+                          style: TextButton.styleFrom(
+                            foregroundColor: ink,
+                            padding: const EdgeInsets.symmetric(horizontal: 4),
+                            minimumSize: const Size(0, 28),
+                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                            textStyle: const TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          child: const Text('Clear all'),
+                        ),
+                      ],
+                    ),
+                    SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: Row(
+                        children: activeFilterChips
+                            .map(
+                              (chip) => Padding(
+                                padding: const EdgeInsets.only(right: 6),
+                                child: chip,
+                              ),
+                            )
+                            .toList(),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            const SizedBox(height: 18),
+            Row(
+              children: [
+                const Expanded(
+                  child: Text(
+                    'Fresh from the campus',
+                    style: TextStyle(fontSize: 19, fontWeight: FontWeight.w600),
+                  ),
+                ),
+                TextButton(
+                  onPressed: () {
+                    _browsePage = 0;
+                    _search.clear();
+                    _market.search('');
+                    _market.applyFilter(const ListingFilter());
+                  },
+                  child: const Text(
+                    'View all',
+                    style: TextStyle(fontSize: 11, color: muted),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 6),
+            if (listings.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
                 child: Text(
-                  'Fresh from the campus',
-                  style: TextStyle(fontSize: 19, fontWeight: FontWeight.w600),
+                  'Showing ${currentPage * _browsePageSize + 1}–${currentPage * _browsePageSize + pageListings.length} of ${listings.length} ${listings.length == 1 ? 'uniform' : 'uniforms'}',
+                  style: const TextStyle(fontSize: 11, color: muted),
                 ),
               ),
-              TextButton(
-                onPressed: () {
-                  _search.clear();
-                  _market.search('');
-                  _market.applyFilter(const ListingFilter());
-                },
-                child: const Text(
-                  'View all',
-                  style: TextStyle(fontSize: 11, color: muted),
+            _grid(pageListings),
+            if (pageCount > 1)
+              Padding(
+                padding: const EdgeInsets.only(top: 12, bottom: 8),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    IconButton(
+                      tooltip: 'Previous page',
+                      onPressed: currentPage == 0
+                          ? null
+                          : () => setState(() => _browsePage = currentPage - 1),
+                      icon: const Icon(Icons.chevron_left),
+                    ),
+                    Text(
+                      'Page ${currentPage + 1} of $pageCount',
+                      style: const TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: 'Next page',
+                      onPressed: currentPage >= pageCount - 1
+                          ? null
+                          : () => setState(() => _browsePage = currentPage + 1),
+                      icon: const Icon(Icons.chevron_right),
+                    ),
+                  ],
                 ),
               ),
-            ],
-          ),
-          const SizedBox(height: 6),
-          _grid(_market.results()),
-        ],
+          ],
+        ),
       ),
-    ),
-  );
+    );
+  }
 
   Widget _grid(List<Listing> listings, {bool centerSingle = false}) {
     if (listings.isEmpty) {
@@ -525,7 +810,10 @@ class _MarketplaceScreenState extends State<MarketplaceScreen> {
               child: Center(child: Text('Tap a heart to save a uniform.')),
             )
           else
-            _grid(_market.saved, centerSingle: true),
+            SizedBox(
+              width: double.infinity,
+              child: _grid(_market.saved, centerSingle: false),
+            ),
         ],
       ),
     ),
@@ -549,20 +837,21 @@ class _MarketplaceScreenState extends State<MarketplaceScreen> {
                     style: TextStyle(fontSize: 24, fontWeight: FontWeight.w700),
                   ),
                 ),
-                IconButton(
-                  key: const Key('toggle-conversation-delete-mode'),
-                  tooltip: _isDeletingConversation
-                      ? 'Done hiding'
-                      : 'Hide conversations',
-                  onPressed: () => setState(
-                    () => _isDeletingConversation = !_isDeletingConversation,
+                if (_chat.conversations.isNotEmpty)
+                  TextButton(
+                    key: const Key('toggle-conversation-delete-mode'),
+                    onPressed: _isDeletingConversations
+                        ? null
+                        : _isSelectingConversations
+                        ? _cancelSelectingConversations
+                        : () => setState(() {
+                            _isSelectingConversations = true;
+                            _selectedConversationIds.clear();
+                          }),
+                    child: Text(
+                      _isSelectingConversations ? 'Cancel' : 'Select',
+                    ),
                   ),
-                  icon: Icon(
-                    _isDeletingConversation
-                        ? Icons.close
-                        : Icons.delete_outline,
-                  ),
-                ),
               ],
             ),
             const SizedBox(height: 8),
@@ -570,6 +859,13 @@ class _MarketplaceScreenState extends State<MarketplaceScreen> {
               'Direct messages with fellow Thomasians.',
               style: TextStyle(fontSize: 12, color: muted),
             ),
+            if (_isSelectingConversations) ...[
+              const SizedBox(height: 8),
+              const Text(
+                'Select conversations to delete from your inbox.',
+                style: TextStyle(fontSize: 11, color: muted),
+              ),
+            ],
             const SizedBox(height: 24),
             if (_chat.inboxError != null)
               Padding(
@@ -592,9 +888,12 @@ class _MarketplaceScreenState extends State<MarketplaceScreen> {
                 ),
               )
             else
-              ..._chat.conversations.map(
-                (conv) => ListTile(
+              ..._chat.conversations.map((conv) {
+                final selected = _selectedConversationIds.contains(conv.id);
+                return ListTile(
                   contentPadding: EdgeInsets.zero,
+                  selected: selected,
+                  selectedTileColor: cream.withValues(alpha: 0.45),
                   leading: Photo(
                     conv.listing.images.first,
                     width: 48,
@@ -634,34 +933,39 @@ class _MarketplaceScreenState extends State<MarketplaceScreen> {
                       color: conv.listing.deleted ? Colors.red.shade700 : muted,
                     ),
                   ),
-                  trailing: _isDeletingConversation
-                      ? IconButton(
-                          key: Key('delete-conversation-${conv.id}'),
-                          tooltip: 'Hide conversation',
-                          color: Colors.red,
-                          onPressed: () => _confirmHideConversation(
-                            conv.id,
-                            conv.otherPartyName,
-                          ),
-                          icon: const Icon(Icons.close),
+                  trailing: _isSelectingConversations
+                      ? Checkbox(
+                          value: selected,
+                          visualDensity: VisualDensity.compact,
+                          onChanged: _isDeletingConversations
+                              ? null
+                              : (_) => _toggleConversationSelection(conv.id),
                         )
                       : const Icon(Icons.chevron_right),
-                  onTap: () async {
-                    await Navigator.push(
-                      context,
-                      MaterialPageRoute<void>(
-                        builder: (_) => ChatScreen(
-                          listing: conv.listing,
-                          controller: _chat,
-                          market: _market,
-                          conversationId: conv.id,
-                        ),
-                      ),
-                    );
-                    _chat.loadInbox();
-                  },
-                ),
-              ),
+                  onTap: _isDeletingConversations
+                      ? null
+                      : _isSelectingConversations
+                      ? () => _toggleConversationSelection(conv.id)
+                      : () async {
+                          await Navigator.push(
+                            context,
+                            MaterialPageRoute<void>(
+                              builder: (_) => ChatScreen(
+                                listing: conv.listing,
+                                controller: _chat,
+                                market: _market,
+                                conversationId: conv.id,
+                              ),
+                            ),
+                          );
+                          _chat.loadInbox();
+                        },
+                  onLongPress:
+                      _isSelectingConversations || _isDeletingConversations
+                      ? null
+                      : () => _startSelectingConversations(conv.id),
+                );
+              }),
           ],
         ),
       ),

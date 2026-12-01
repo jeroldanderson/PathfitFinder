@@ -1,3 +1,4 @@
+import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 
 import '../controllers/chat_controller.dart';
@@ -74,6 +75,52 @@ class _ChatScreenState extends State<ChatScreen> {
     } catch (_) {
       if (mounted) {
         showNotice(context, 'Could not send message. Please try again.');
+      }
+    }
+  }
+
+  Future<void> _deleteConversation(String peerName) async {
+    final conversationId = widget.controller.conversationIdForThread(
+      widget.listing.id,
+      conversationId: widget.conversationId,
+    );
+    if (conversationId == null) {
+      showNotice(context, 'There is no conversation to delete yet.');
+      return;
+    }
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Delete conversation?'),
+        content: Text(
+          'Remove your conversation with $peerName from your inbox? Their messages remain, and new messages will start a fresh view for you.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Delete', style: TextStyle(color: Colors.red)),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+
+    try {
+      await widget.controller.deleteConversation(conversationId);
+      if (!mounted) return;
+      final messenger = ScaffoldMessenger.of(context);
+      Navigator.of(context).pop();
+      messenger.showSnackBar(
+        const SnackBar(content: Text('Conversation deleted from your inbox.')),
+      );
+    } on FirebaseException {
+      if (mounted) {
+        showNotice(context, 'Could not delete conversation. Try again.');
       }
     }
   }
@@ -160,12 +207,23 @@ class _ChatScreenState extends State<ChatScreen> {
             ],
           ),
           actions: [
-            IconButton(
-              tooltip: 'Conversation information',
-              onPressed: () => showNotice(
-                context,
-                'Keep meetups inside UST campus and inspect the uniform before paying.',
-              ),
+            PopupMenuButton<String>(
+              tooltip: 'Conversation options',
+              onSelected: (action) {
+                if (action == 'delete') _deleteConversation(peerName);
+              },
+              itemBuilder: (context) => const [
+                PopupMenuItem(
+                  value: 'delete',
+                  child: Row(
+                    children: [
+                      Icon(Icons.delete_outline, size: 20),
+                      SizedBox(width: 12),
+                      Text('Delete conversation'),
+                    ],
+                  ),
+                ),
+              ],
               icon: const DesignIcon('85f39.svg'),
             ),
           ],

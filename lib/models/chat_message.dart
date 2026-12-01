@@ -26,6 +26,7 @@ class ConversationSummary {
     required this.otherPartyVerified,
     required this.lastMessage,
     required this.lastMessageAt,
+    required this.lastMessageSentAt,
     required this.hasUnread,
   });
 
@@ -35,5 +36,6 @@ class ConversationSummary {
   final bool otherPartyVerified;
   final String lastMessage;
   final DateTime lastMessageAt;
+  final DateTime lastMessageSentAt;
   final bool hasUnread;
 }
