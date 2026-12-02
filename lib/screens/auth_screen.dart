@@ -1,12 +1,15 @@
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../controllers/auth_controller.dart';
 import '../models/auth_models.dart';
-import '../services/media_service.dart';
 import '../services/auth_service.dart';
+import '../services/media_service.dart';
 import '../theme.dart';
 import '../widgets/shared.dart';
+import '../widgets/verification_document_picker.dart';
+import 'email_verification_screen.dart';
 import 'marketplace_screen.dart';
 
 class AuthScreen extends StatefulWidget {
@@ -29,10 +32,9 @@ class _AuthScreenState extends State<AuthScreen> {
   final _email = TextEditingController();
   final _password = TextEditingController();
   late final _controller = AuthController(service: widget.authService);
-  late final _media = widget.mediaService ?? MediaService();
   XFile? _document;
   String? _documentError;
-  bool _picking = false;
+
   @override
   void dispose() {
     _username.dispose();
@@ -40,26 +42,6 @@ class _AuthScreenState extends State<AuthScreen> {
     _password.dispose();
     _controller.dispose();
     super.dispose();
-  }
-
-  Future<void> _pick(bool camera) async {
-    setState(() {
-      _picking = true;
-      _documentError = null;
-    });
-    try {
-      final image = await _media.pick(camera: camera);
-      if (mounted && image != null) setState(() => _document = image);
-    } catch (_) {
-      if (mounted) {
-        setState(
-          () => _documentError =
-              'Unable to open ${camera ? 'camera' : 'photos'}. Check permissions or try uploading an image.',
-        );
-      }
-    } finally {
-      if (mounted) setState(() => _picking = false);
-    }
   }
 
   Future<void> _submit() async {
@@ -78,6 +60,35 @@ class _AuthScreenState extends State<AuthScreen> {
       verificationPath: _document?.path ?? '',
     );
     _password.clear();
+    if (mounted && _controller.authenticated) {
+      final currentUser = FirebaseAuth.instance.currentUser;
+      final isVerifiedEmail = currentUser?.emailVerified ?? false;
+      Navigator.of(context).pushAndRemoveUntil(
+        MaterialPageRoute<void>(
+          builder: (_) => isVerifiedEmail
+              ? const MarketplaceScreen()
+              : EmailVerificationScreen(
+                  email: _email.text.trim().toLowerCase(),
+                ),
+        ),
+        (_) => false,
+      );
+    }
+  }
+
+  Future<void> _forgotPassword() async {
+    final email = await showDialog<String>(
+      context: context,
+      builder: (_) => _ForgotPasswordDialog(
+        authService: widget.authService,
+        initialEmail: _email.text.trim(),
+      ),
+    );
+    if (!mounted || email == null) return;
+    showNotice(
+      context,
+      'If an account exists for $email, a password reset link was sent. Check your UST Gmail inbox and spam folder.',
+    );
   }
 
   void _switch() {
@@ -86,7 +97,13 @@ class _AuthScreenState extends State<AuthScreen> {
       Navigator.of(context).pop();
     } else {
       Navigator.of(context).push(
-        MaterialPageRoute<void>(builder: (_) => const AuthScreen(login: true)),
+        MaterialPageRoute<void>(
+          builder: (_) => AuthScreen(
+            login: true,
+            authService: widget.authService,
+            mediaService: widget.mediaService,
+          ),
+        ),
       );
     }
   }
@@ -159,7 +176,7 @@ class _AuthScreenState extends State<AuthScreen> {
                       textInputAction: TextInputAction.next,
                       autofillHints: const [AutofillHints.email],
                       decoration: const InputDecoration(
-                        hintText: 'yourname@ust.edu.ph',
+                        hintText: 'firstname.lastname.college@ust.edu.ph',
                       ),
                     ),
                   ),
@@ -205,6 +222,18 @@ class _AuthScreenState extends State<AuthScreen> {
                       ),
                     ),
                   ),
+                  if (widget.login)
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: TextButton(
+                        key: const Key('forgot-password'),
+                        onPressed: _controller.loading ? null : _forgotPassword,
+                        child: const Text(
+                          'Forgot password?',
+                          style: TextStyle(fontSize: 12),
+                        ),
+                      ),
+                    ),
                   if (!widget.login) ...[
                     const SizedBox(height: 6),
                     const Text(
@@ -220,78 +249,15 @@ class _AuthScreenState extends State<AuthScreen> {
                       style: TextStyle(fontSize: 12, color: muted),
                     ),
                     const SizedBox(height: 16),
-                    DashedPanel(
-                      child: Column(
-                        children: [
-                          if (_document != null) ...[
-                            Row(
-                              children: [
-                                Photo(_document!.path, width: 54, height: 54),
-                                const SizedBox(width: 10),
-                                Expanded(
-                                  child: Text(
-                                    _document!.name,
-                                    maxLines: 2,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(fontSize: 12),
-                                  ),
-                                ),
-                                IconButton(
-                                  tooltip: 'Remove document',
-                                  onPressed: () =>
-                                      setState(() => _document = null),
-                                  icon: const Icon(Icons.close, size: 18),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 8),
-                          ],
-                          Row(
-                            children: [
-                              Expanded(
-                                child: _uploadButton(
-                                  'Take photo',
-                                  '181d3.svg',
-                                  () => _pick(true),
-                                ),
-                              ),
-                              const SizedBox(width: 10),
-                              Expanded(
-                                child: _uploadButton(
-                                  'Upload image',
-                                  '961b6.svg',
-                                  () => _pick(false),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ],
-                      ),
-                    ),
-                    if (_documentError != null)
-                      Padding(
-                        padding: const EdgeInsets.only(top: 8),
-                        child: Text(
-                          _documentError!,
-                          style: TextStyle(
-                            color: Theme.of(context).colorScheme.error,
-                            fontSize: 12,
-                          ),
-                        ),
-                      ),
-                    const SizedBox(height: 12),
-                    const Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        DesignIcon('d447d.svg', size: 14),
-                        SizedBox(width: 6),
-                        Expanded(
-                          child: Text(
-                            'Private verification only. Never shown on your profile.',
-                            style: TextStyle(fontSize: 10, color: muted),
-                          ),
-                        ),
-                      ],
+                    VerificationDocumentPicker(
+                      document: _document,
+                      mediaService: widget.mediaService,
+                      error: _documentError,
+                      enabled: !_controller.loading,
+                      onChanged: (document) => setState(() {
+                        _document = document;
+                        _documentError = null;
+                      }),
                     ),
                     const SizedBox(height: 22),
                   ],
@@ -353,27 +319,99 @@ class _AuthScreenState extends State<AuthScreen> {
       ),
     ),
   );
-  Widget _uploadButton(String label, String icon, VoidCallback onTap) =>
-      Material(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(10),
-        child: InkWell(
-          onTap: _picking ? null : onTap,
-          borderRadius: BorderRadius.circular(10),
-          child: SizedBox(
-            height: 80,
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                DesignIcon(icon, size: 23),
-                const SizedBox(height: 10),
-                Text(
-                  _picking ? 'Opening…' : label,
-                  style: const TextStyle(fontSize: 12),
-                ),
-              ],
-            ),
-          ),
+}
+
+/// Asks for the UST email and sends Firebase's password-reset link.
+/// Pops with the email on success.
+class _ForgotPasswordDialog extends StatefulWidget {
+  const _ForgotPasswordDialog({
+    required this.authService,
+    required this.initialEmail,
+  });
+
+  final AuthService authService;
+  final String initialEmail;
+
+  @override
+  State<_ForgotPasswordDialog> createState() => _ForgotPasswordDialogState();
+}
+
+class _ForgotPasswordDialogState extends State<_ForgotPasswordDialog> {
+  late final _email = TextEditingController(text: widget.initialEmail);
+  String? _error;
+  bool _sending = false;
+
+  @override
+  void dispose() {
+    _email.dispose();
+    super.dispose();
+  }
+
+  Future<void> _send() async {
+    if (_sending) return;
+    final email = _email.text.trim().toLowerCase();
+    final invalid = AuthValidators.email(email);
+    if (invalid != null) {
+      setState(() => _error = invalid);
+      return;
+    }
+    setState(() {
+      _sending = true;
+      _error = null;
+    });
+    try {
+      await widget.authService.sendPasswordReset(email);
+      if (mounted) Navigator.of(context).pop(email);
+    } on AuthFailure catch (e) {
+      if (mounted) setState(() => _error = e.message);
+    } on AuthUnavailable catch (e) {
+      if (mounted) setState(() => _error = e.message);
+    } catch (_) {
+      if (mounted) {
+        setState(() => _error = 'Could not send the reset link. Try again.');
+      }
+    } finally {
+      if (mounted) setState(() => _sending = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: const Text('Reset your password'),
+    content: Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Text(
+          'Enter your UST email and we will send you a link to set a new password.',
+          style: TextStyle(fontSize: 13),
         ),
-      );
+        const SizedBox(height: 12),
+        TextField(
+          key: const Key('reset-email'),
+          controller: _email,
+          enabled: !_sending,
+          keyboardType: TextInputType.emailAddress,
+          autofillHints: const [AutofillHints.email],
+          decoration: InputDecoration(
+            labelText: 'UST email',
+            errorText: _error,
+            errorMaxLines: 3,
+          ),
+          onSubmitted: (_) => _send(),
+        ),
+      ],
+    ),
+    actions: [
+      TextButton(
+        onPressed: _sending ? null : () => Navigator.of(context).pop(),
+        child: const Text('Cancel'),
+      ),
+      TextButton(
+        key: const Key('send-reset-link'),
+        onPressed: _sending ? null : _send,
+        child: Text(_sending ? 'Sending…' : 'Send link'),
+      ),
+    ],
+  );
 }

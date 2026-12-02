@@ -232,8 +232,8 @@ void main() {
     await tapVisible(tester, find.text('Save draft'));
     expect(market.draft!.price, 250);
     await tapVisible(tester, find.text('Publish preview listing'));
-    expect(market.all.first.price, 250);
-    final listing = market.all.first;
+    expect(market.ownedListings.first.price, 250);
+    final listing = market.ownedListings.first;
     await openEditor(tester, market, existing: listing);
     await tester.pumpAndSettle();
     await tester.enterText(find.byKey(const Key('listing-price')), '200');
@@ -282,6 +282,7 @@ void main() {
           'chat': ChatScreen(
             listing: market.find('basketball')!,
             controller: chat,
+            market: market,
           ),
           'profile': Scaffold(
             body: SafeArea(

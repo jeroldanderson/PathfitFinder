@@ -1,0 +1,311 @@
+mutation CreateUser(
+  $email: String!
+  $fullName: String!
+  $collegeOrFaculty: String
+  $batchYear: Int
+) @auth(level: PUBLIC) {
+  user_insert(
+    data: {
+      email: $email
+      fullName: $fullName
+      collegeOrFaculty: $collegeOrFaculty
+      batchYear: $batchYear
+      verificationStatus: PENDING
+    }
+  )
+}
+
+mutation CreateVerificationSubmission(
+  $userId: UUID!
+  $documentType: VerificationDocType!
+  $documentUrl: String!
+) @auth(level: PUBLIC) {
+  verificationSubmission_insert(
+    data: {
+      userId: $userId
+      documentType: $documentType
+      documentUrl: $documentUrl
+      status: PENDING
+    }
+  )
+}
+
+mutation ResubmitVerification(
+  $userId: UUID!
+  $documentType: VerificationDocType!
+  $documentUrl: String!
+) @auth(expr: "auth != null && auth.token.email_verified && size(vars.documentUrl) <= 5000000 && vars.documentUrl.startsWith('data:image/jpeg;base64,')", insecureReason: "The transaction limits updates to the verified account that owns the profile.") @transaction {
+  user_updateMany(
+    where: {
+      id: { eq: $userId }
+      email: { eq_expr: "auth.token.email" }
+      verificationStatus: { in: [REJECTED, UNVERIFIED] }
+    },
+    data: { verificationStatus: PENDING }
+  ) @check(expr: "this == 1", message: "This profile is no longer eligible for resubmission.")
+
+  verificationSubmission_insert(
+    data: {
+      userId: $userId
+      documentType: $documentType
+      documentUrl: $documentUrl
+      status: PENDING
+    }
+  )
+}
+
+# 3. Create a uniform listing (keep your existing mutation below)
+mutation CreateListing(
+  $sellerId: UUID!
+  $title: String!
+  $description: String
+  $price: Float!
+  $uniformType: UniformType!
+  $size: UniformSizeType!
+  $setType: UniformSetType!
+  $previousOwnerGender: OwnerGenderType!
+  $hasAssignedNumber: Boolean!
+  $condition: ItemConditionType!
+) @auth(level: PUBLIC) {
+  listing_insert(
+    data: {
+      sellerId: $sellerId
+      title: $title
+      description: $description
+      price: $price
+      uniformType: $uniformType
+      size: $size
+      setType: $setType
+      previousOwnerGender: $previousOwnerGender
+      hasAssignedNumber: $hasAssignedNumber
+      condition: $condition
+    }
+  )
+}
+
+# 4. Attach uploaded image URL to a listing
+mutation CreateListingImage(
+  $listingId: UUID!
+  $imageUrl: String!
+  $isPrimary: Boolean!
+  $displayOrder: Int!
+) @auth(level: PUBLIC) {
+  listingImage_insert(
+    data: {
+      listingId: $listingId
+      imageUrl: $imageUrl
+      isPrimary: $isPrimary
+      displayOrder: $displayOrder
+    }
+  )
+}
+
+# 5. Edit listing fields
+mutation UpdateListing(
+  $id: UUID!
+  $title: String
+  $description: String
+  $price: Float
+  $uniformType: UniformType
+  $size: UniformSizeType
+  $setType: UniformSetType
+  $previousOwnerGender: OwnerGenderType
+  $hasAssignedNumber: Boolean
+  $condition: ItemConditionType
+  $status: ListingStatus
+) @auth(level: PUBLIC) {
+  listing_update(
+    id: $id
+    data: {
+      title: $title
+      description: $description
+      price: $price
+      uniformType: $uniformType
+      size: $size
+      setType: $setType
+      previousOwnerGender: $previousOwnerGender
+      hasAssignedNumber: $hasAssignedNumber
+      condition: $condition
+      status: $status
+    }
+  )
+}
+
+# 6. Audit log entry when a listing is edited
+mutation CreateListingHistory(
+  $listingId: UUID!
+  $changedById: UUID!
+  $fieldName: String!
+  $oldValue: String
+  $newValue: String
+) @auth(level: PUBLIC) {
+  listingHistory_insert(
+    data: {
+      listingId: $listingId
+      changedById: $changedById
+      fieldName: $fieldName
+      oldValue: $oldValue
+      newValue: $newValue
+    }
+  )
+}
+
+# 7. Soft-delete listing (sets deletedAt server-side without erasing the row)
+mutation SoftDeleteListing($id: UUID!) @auth(level: PUBLIC) {
+  listing_update(
+    id: $id
+    data: {
+      deletedAt_expr: "request.time"
+    }
+  )
+}
+
+# 8. Create a conversation between buyer and seller for a listing
+mutation CreateConversation(
+  $listingId: UUID!
+  $buyerId: UUID!
+  $sellerId: UUID!
+) @auth(level: PUBLIC) {
+  conversation_insert(
+    data: {
+      listingId: $listingId
+      buyerId: $buyerId
+      sellerId: $sellerId
+    }
+  )
+}
+
+# 10. Bump conversation lastMessageAt when a new message is sent
+mutation UpdateConversationTimestamp($id: UUID!) @auth(level: PUBLIC) {
+  conversation_update(
+    id: $id
+    data: {
+      lastMessageAt_expr: "request.time"
+    }
+  )
+}
+
+# 12. Create an in-app notification for a user
+mutation CreateNotification(
+  $userId: UUID!
+  $type: NotificationType!
+  $title: String!
+  $body: String
+  $referenceId: UUID
+) @auth(level: PUBLIC) {
+  notification_insert(
+    data: {
+      userId: $userId
+      type: $type
+      title: $title
+      body: $body
+      referenceId: $referenceId
+      isRead: false
+    }
+  )
+}
+
+# 13. Mark a notification as read
+mutation MarkNotificationRead($id: UUID!) @auth(level: PUBLIC) {
+  notification_update(
+    id: $id
+    data: {
+      isRead: true
+    }
+  )
+}
+
+# 14. Update a user's optional profile picture (Base64 data URI)
+mutation UpdateUserAvatar($id: UUID!, $avatarUrl: String!) @auth(level: PUBLIC) {
+  user_update(
+    id: $id
+    data: {
+      avatarUrl: $avatarUrl
+    }
+  )
+}
+
+# 15. Update a user's optional display name and college/faculty
+mutation UpdateUserProfile(
+  $id: UUID!
+  $fullName: String!
+  $collegeOrFaculty: String
+) @auth(level: PUBLIC) {
+  user_update(
+    id: $id
+    data: {
+      fullName: $fullName
+      collegeOrFaculty: $collegeOrFaculty
+    }
+  )
+}
+
+# Admin-only: verified sign-in AND (role ADMIN in the users table OR an email from
+# kAdminEmails in lib/screens/admin_verification_screen.dart). Keep both lists in sync.
+# 16. Approve or reject a user's UST ID / RegForm verification
+mutation ReviewVerificationSubmission(
+  $userId: UUID!
+  $submissionId: UUID!
+  $status: VerificationStatus!
+) @auth(expr: "auth != null && auth.token.email_verified && vars.status in ['VERIFIED', 'REJECTED']", insecureReason: "The redacted profile check restricts review actions to admins.") @transaction {
+  query @redact {
+    users(where: { email: { eq_expr: "auth.token.email" } }, limit: 1)
+      @check(expr: "this.exists(user, user.role == 'ADMIN') || auth.token.email in ['jonathandwayne.decastro.cics@ust.edu.ph', 'jeroldandre.deguzman.cics@ust.edu.ph', 'jaycee.delarosa.cics@ust.edu.ph', 'vincentelbert.venancio.cics@ust.edu.ph', 'johnmatthew.kong.cics@ust.edu.ph']", message: "Admin access is required.") { role }
+  }
+  verificationSubmission_updateMany(
+    where: { id: { eq: $submissionId }, userId: { eq: $userId }, status: { eq: PENDING } },
+    data: { status: $status, reviewedAt_expr: "request.time" }
+  ) @check(expr: "this == 1", message: "This submission is no longer pending.")
+
+  user_update(
+    id: $userId
+    data: {
+      verificationStatus: $status
+    }
+  )
+}
+
+# Send a message and bump the conversation's lastMessageAt in ONE request.
+mutation SendChatMessage(
+  $conversationId: UUID!
+  $senderId: UUID!
+  $content: String!
+) @auth(level: USER, insecureReason: "Signed-in chat participants send messages; matches the existing SendMessage mutation.") @transaction {
+  message_insert(
+    data: {
+      conversationId: $conversationId
+      senderId: $senderId
+      content: $content
+      isRead: false
+    }
+  )
+  conversation_update(
+    id: $conversationId
+    data: {
+      lastMessageAt_expr: "request.time"
+    }
+  )
+}
+
+# Mark every unread message from the other person as read in ONE request.
+mutation MarkConversationRead($conversationId: UUID!, $readerId: UUID!) @auth(level: USER, insecureReason: "Signed-in chat participants mark incoming messages read; matches the existing MarkMessageRead mutation.") {
+  message_updateMany(
+    where: {
+      conversationId: { eq: $conversationId }
+      senderId: { ne: $readerId }
+      isRead: { eq: false }
+    }
+    data: { isRead: true }
+  )
+}
+
+# Delete specific photos of a listing (used when the seller removes photos while
+# editing). Only the listing's seller (verified email) can do this, and only
+# photos that belong to that listing are deleted.
+mutation DeleteListingImages($listingId: UUID!, $ids: [UUID!]!) @auth(expr: "auth != null && auth.token.email_verified && size(vars.ids) > 0 && size(vars.ids) <= 12", insecureReason: "The redacted seller check restricts photo deletion to the listing's owner.") @transaction {
+  query @redact {
+    listings(where: { id: { eq: $listingId }, seller: { email: { eq_expr: "auth.token.email" } } }, limit: 1)
+      @check(expr: "this.size() == 1", message: "Only the seller can change this listing's photos.") { id }
+  }
+  listingImage_deleteMany(where: { listingId: { eq: $listingId }, id: { in: $ids } })
+}

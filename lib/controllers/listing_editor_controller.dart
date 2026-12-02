@@ -16,7 +16,10 @@ class ListingEditorController extends ChangeNotifier {
       description = initial.description;
       wornBy = initial.wornBy;
       number = initial.number;
-      included = initial.included;
+      // Older drafts may hold a value the form no longer offers ("Separates").
+      included = kIncludedOptions.contains(initial.included)
+          ? initial.included
+          : kIncludedOptions.first;
       images.addAll(initial.images);
     }
   }
@@ -88,6 +91,7 @@ class ListingEditorController extends ChangeNotifier {
     images: List.unmodifiable(images),
     owned: true,
     sold: _initial?.sold ?? false,
+    reserved: _initial?.reserved ?? false,
   );
   static String? validatePrice(String? value) {
     final amount = int.tryParse(value ?? '');
