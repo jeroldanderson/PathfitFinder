@@ -21,18 +21,11 @@ class Brand extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Row(
     children: [
-      Container(
+      SvgPicture.asset(
+        'assets/brand/pathfitfinder_logo.svg',
         width: 38,
         height: 38,
-        alignment: Alignment.center,
-        decoration: BoxDecoration(
-          color: yellow,
-          borderRadius: BorderRadius.circular(11),
-        ),
-        child: const Text(
-          'P',
-          style: TextStyle(fontSize: 25, fontWeight: FontWeight.w700),
-        ),
+        semanticsLabel: 'PathFitFinder logo',
       ),
       const SizedBox(width: 10),
       const Text(

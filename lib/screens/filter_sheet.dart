@@ -98,6 +98,84 @@ class _FilterSheetState extends State<FilterSheet> {
     onSelected: (_) => onSelected(),
   );
 
+  Widget _sportDropdown() {
+    const sectionLabels = {
+      'Fitness': 'PATHFIT 1',
+      'Arnis': 'PATHFIT 2',
+      'Folk Dance': 'PATHFIT 3',
+      'Basketball': 'PATHFIT 4',
+    };
+
+    return DropdownButtonFormField<String>(
+      initialValue: sport,
+      isExpanded: true,
+      icon: const DesignIcon('88006.svg', size: 18),
+      style: const TextStyle(fontFamily: 'Inter', fontSize: 13, color: ink),
+      items: [
+        const DropdownMenuItem(
+          value: 'All sports',
+          child: Row(
+            children: [
+              Icon(Icons.grid_view_rounded, size: 16, color: muted),
+              SizedBox(width: 10),
+              Text('All sports'),
+            ],
+          ),
+        ),
+        for (final option in kPathFitSports) ...[
+          if (sectionLabels.containsKey(option))
+            DropdownMenuItem<String>(
+              value: '__section_${sectionLabels[option]}',
+              enabled: false,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 8),
+                child: SizedBox(
+                  width: double.infinity,
+                  child: Row(
+                    children: [
+                      const Expanded(
+                        child: Divider(
+                          color: Color(0xFFD8D8D8),
+                          thickness: 1,
+                          height: 1,
+                        ),
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 10),
+                        child: Text(
+                          sectionLabels[option]!,
+                          style: const TextStyle(
+                            color: ink,
+                            fontSize: 11,
+                            fontWeight: FontWeight.w700,
+                            letterSpacing: 0.5,
+                          ),
+                        ),
+                      ),
+                      const Expanded(
+                        child: Divider(
+                          color: Color(0xFFD8D8D8),
+                          thickness: 1,
+                          height: 1,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          DropdownMenuItem(
+            value: option,
+            child: Text(option, overflow: TextOverflow.ellipsis),
+          ),
+        ],
+      ],
+      onChanged: (value) {
+        if (value != null) setState(() => sport = value);
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) => SafeArea(
     child: Padding(
@@ -143,12 +221,7 @@ class _FilterSheetState extends State<FilterSheet> {
                     style: TextStyle(fontSize: 12, color: muted),
                   ),
                   const SizedBox(height: 24),
-                  ChoiceGroup(
-                    'Sport type',
-                    ['All sports', ...kPathFitSports],
-                    sport,
-                    (v) => setState(() => sport = v),
-                  ),
+                  Field('Sport type', child: _sportDropdown()),
                   ChoiceGroup(
                     'Previously worn by',
                     const ['Any', 'Male', 'Female'],

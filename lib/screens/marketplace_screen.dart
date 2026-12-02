@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 
 import '../controllers/chat_controller.dart';
 import '../controllers/marketplace_controller.dart';
@@ -424,10 +425,26 @@ class _MarketplaceScreenState extends State<MarketplaceScreen> {
           children: [
             Row(
               children: [
-                const Expanded(
-                  child: Text(
-                    'PathFitFinder',
-                    style: TextStyle(fontSize: 24, fontWeight: FontWeight.w700),
+                Expanded(
+                  child: Row(
+                    children: [
+                      SvgPicture.asset(
+                        'assets/brand/pathfitfinder_logo.svg',
+                        width: 40,
+                        height: 40,
+                        semanticsLabel: 'PathFitFinder logo',
+                      ),
+                      const SizedBox(width: 10),
+                      const Expanded(
+                        child: Text(
+                          'PathFitFinder',
+                          style: TextStyle(
+                            fontSize: 24,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
                 ListenableBuilder(
