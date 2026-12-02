@@ -23,6 +23,16 @@ const List<String> kPathFitSports = [
   'Volleyball',
 ];
 
+/// "What's included" choices. Each maps to one UniformSetType in the database
+/// (COMPLETE_SET, TOP_ONLY, BOTTOM_ONLY); see _setTypeToEnum in
+/// marketplace_repository.dart. The Browse filter's "Separates" means
+/// "Top only or Bottom only".
+const List<String> kIncludedOptions = [
+  'Complete set',
+  'Top only',
+  'Bottom only',
+];
+
 class Listing {
   const Listing({
     required this.id,
@@ -142,5 +152,7 @@ class ListingFilter {
       (number == 'Any' ||
           (number == 'With number' ? l.number.isNotEmpty : l.number.isEmpty)) &&
       (condition == 'Any' || l.condition == condition) &&
-      (included == 'Any' || l.included == included);
+      (included == 'Any' ||
+          l.included == included ||
+          (included == 'Separates' && l.included != 'Complete set'));
 }

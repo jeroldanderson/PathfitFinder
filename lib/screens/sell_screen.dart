@@ -450,10 +450,11 @@ class _SellScreenState extends State<SellScreen> {
                 ),
                 Field(
                   'What’s included',
-                  child: _dropdown(_editor.included, const [
-                    'Complete set',
-                    'Separates',
-                  ], (v) => _editor.included = v),
+                  child: _dropdown(
+                    _editor.included,
+                    kIncludedOptions,
+                    (v) => _editor.included = v,
+                  ),
                 ),
                 Field(
                   'Tell its story',

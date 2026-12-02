@@ -16,7 +16,10 @@ class ListingEditorController extends ChangeNotifier {
       description = initial.description;
       wornBy = initial.wornBy;
       number = initial.number;
-      included = initial.included;
+      // Older drafts may hold a value the form no longer offers ("Separates").
+      included = kIncludedOptions.contains(initial.included)
+          ? initial.included
+          : kIncludedOptions.first;
       images.addAll(initial.images);
     }
   }

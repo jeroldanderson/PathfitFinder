@@ -478,4 +478,32 @@ void main() {
     await other.restoreSaved('student-b');
     expect(other.saved, isEmpty);
   });
+
+  test('what is included uses the three database set types', () {
+    expect(kIncludedOptions, ['Complete set', 'Top only', 'Bottom only']);
+
+    // A draft that still says "Separates" opens as a valid choice.
+    final editor = ListingEditorController(
+      initial: _uniform('old').copyWith(included: 'Separates'),
+    );
+    expect(kIncludedOptions, contains(editor.included));
+    editor.dispose();
+
+    // The Browse filter "Separates" finds tops and bottoms, not complete sets.
+    const separates = ListingFilter(included: 'Separates');
+    expect(
+      separates.matches(_uniform('t').copyWith(included: 'Top only')),
+      isTrue,
+    );
+    expect(
+      separates.matches(_uniform('b').copyWith(included: 'Bottom only')),
+      isTrue,
+    );
+    expect(separates.matches(_uniform('c')), isFalse);
+    const tops = ListingFilter(included: 'Top only');
+    expect(
+      tops.matches(_uniform('b').copyWith(included: 'Bottom only')),
+      isFalse,
+    );
+  });
 }
